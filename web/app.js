@@ -113,6 +113,8 @@
     guideSeq: 0,
     subData: null,
     subView: readLS('heiptv.subView', 'by_scheme'),
+    settingsTab: readLS('heiptv.settingsTab', 'status'),
+    configEditing: false,
     status: null,
     refreshPoll: null,
     layout: null,
@@ -128,6 +130,8 @@
   };
   if (!['default', 'smart', 'mine'].includes(state.scheme)) state.scheme = 'smart';
   if (!['by_scheme', 'by_player'].includes(state.subView)) state.subView = 'by_scheme';
+  const SETTINGS_TABS = ['status', 'config', 'layout', 'about'];
+  if (!SETTINGS_TABS.includes(state.settingsTab)) state.settingsTab = 'status';
 
   const SCHEME_INFO = {
     default: { label: '默认', hint: '沿用现有台号 / 名称规则分组，旧清单与旧地址保持不变。' },
@@ -467,8 +471,34 @@
 
   // ---------------------------------------------------------------- 设置页
 
+  function switchSettingsTab(tab) {
+    if (!SETTINGS_TABS.includes(tab)) tab = 'status';
+    state.settingsTab = tab;
+    writeLS('heiptv.settingsTab', tab);
+    $$('#settingsTabs button[data-settings-tab]').forEach((btn) => {
+      const on = btn.dataset.settingsTab === tab;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    $$('[data-settings-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.settingsPanel !== tab;
+    });
+  }
+
+  function setConfigEditing(editing) {
+    state.configEditing = !!editing;
+    $('#configForm').hidden = !state.configEditing;
+    $('#configSummary').hidden = state.configEditing;
+    $('#editConfigBtn').hidden = state.configEditing;
+    $('#configMessage').textContent = '';
+    if (state.configEditing) $('#configNotice').textContent = '';
+  }
+
   async function loadSettings() {
     $('#tokenInput').value = state.token;
+    switchSettingsTab(state.settingsTab);
+    setConfigEditing(false);
+    $('#configNotice').textContent = '';
     loadStatus();
     loadConfig();
     loadLayoutEditor();
@@ -529,6 +559,9 @@
     $('#refreshHint').textContent = busy
       ? '后台任务运行中…完成后会自动刷新状态。'
       : `定时任务：频道 ${sch.iptv || '01:00 / 13:00'}，Logo ${sch.logo || '01:01 / 13:01'}（${s.schedule_enabled === false ? '调度已关闭' : '已启用'}）；可在「参数设置」修改自动更新时间。`;
+    $('#aboutVersion').textContent = `版本 ${s.version || '—'}`;
+    $('#aboutBase').textContent = `服务地址：${s.base_url || '—'}`;
+    $('#aboutPlayer').textContent = `播放器地址：${s.player_url || '未配置'}`;
   }
 
   function pollRefresh() {
@@ -586,6 +619,35 @@
     }
   }
 
+  function renderConfigSummary(data) {
+    const fields = data.fields || [];
+    const values = data.values || {};
+    const secretSet = data.secret_set || {};
+    const byGroup = new Map();
+    fields.forEach((field) => {
+      if (!byGroup.has(field.group)) byGroup.set(field.group, []);
+      byGroup.get(field.group).push(field);
+    });
+    const html = Array.from(byGroup.entries()).map(([group, items]) => {
+      const rows = items.map((field) => {
+        const key = field.key;
+        let text;
+        if (field.secret) {
+          text = secretSet[key] ? '已设置' : '未设置';
+        } else if (field.type === 'bool') {
+          const current = String(values[key] ?? '1');
+          text = ['0', 'false', 'no', 'off', ''].includes(current.toLowerCase()) ? '停用' : '启用';
+        } else {
+          const raw = values[key];
+          text = (raw === undefined || raw === null || raw === '') ? '—' : String(raw);
+        }
+        return `<div class="summary-item"><dt>${esc(field.label || key)}</dt><dd>${esc(text)}</dd></div>`;
+      }).join('');
+      return `<div class="summary-group"><h3>${esc(group)}</h3><dl class="summary-grid">${rows}</dl></div>`;
+    }).join('');
+    $('#configSummary').innerHTML = html || '<div class="empty">没有可编辑的参数</div>';
+  }
+
   function renderConfigForm(data) {
     const fields = data.fields || [];
     const values = data.values || {};
@@ -600,6 +662,7 @@
       byGroup.get(field.group).push(field);
     });
     $('#configMessage').textContent = '';
+    renderConfigSummary(data);
     $('#configBox').innerHTML = groups.map((group) => {
       const items = byGroup.get(group).map((field) => {
         const key = field.key;
@@ -668,14 +731,14 @@
       state.channelMap = new Map();
       state.subData = null;
       renderConfigForm(res);
-      msg.textContent = '已保存并立即生效；如修改了端口，仍请按提示重启服务。';
-      msg.style.color = 'var(--accent)';
+      setConfigEditing(false);
+      $('#configNotice').textContent = '已保存并立即生效；如修改了端口，仍请按提示重启服务。';
       toast('设置已保存并生效');
       loadStatus();
     } catch (e) {
       let message = e.message;
       if (e.status === 403 && !state.token && !message.includes('首次保存')) {
-        message = '需要管理令牌：若已设置，请先在“任务状态”里填写管理令牌；首次设置请在下方“管理令牌”填写后保存。';
+        message = '需要管理令牌：若已设置，请先在“状态与日志”里填写管理令牌；首次设置请在下方“管理令牌”填写后保存。';
       }
       msg.textContent = message;
       msg.style.color = 'var(--danger)';
@@ -1207,6 +1270,12 @@
     });
     $('#reloadStatusBtn').addEventListener('click', loadStatus);
     $('#reloadConfigBtn').addEventListener('click', loadConfig);
+    $('#settingsTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-settings-tab]');
+      if (btn) switchSettingsTab(btn.dataset.settingsTab);
+    });
+    $('#editConfigBtn').addEventListener('click', () => setConfigEditing(true));
+    $('#cancelConfigBtn').addEventListener('click', () => { setConfigEditing(false); loadConfig(); });
     $('#configForm').addEventListener('submit', saveConfig);
     $('#refreshBtn').addEventListener('click', startRefresh);
     $('#loadLogsBtn').addEventListener('click', loadLogs);

@@ -91,44 +91,66 @@
     <div class="section-head">
       <div>
         <h1>设置</h1>
-        <p class="muted">任务状态、管理令牌、自定义分组与只读配置。</p>
+        <p class="muted">状态与日志、参数设置、自定义分组与关于。</p>
       </div>
     </div>
-    <div class="settings-grid">
-      <section class="card" id="statusCard" aria-label="任务状态">
-        <div class="card-head"><h2>任务状态</h2><button type="button" class="btn small" id="reloadStatusBtn">刷新</button></div>
-        <div class="stat-grid" id="statGrid"></div>
-        <div class="token-row">
-          <label for="tokenInput">管理令牌（仅保存在当前浏览器会话）</label>
+    <div class="segmented settings-tabs" id="settingsTabs" role="tablist" aria-label="设置分类">
+      <button type="button" role="tab" data-settings-tab="status" aria-selected="true">状态与日志</button>
+      <button type="button" role="tab" data-settings-tab="config" aria-selected="false">参数设置</button>
+      <button type="button" role="tab" data-settings-tab="layout" aria-selected="false">自定义分组</button>
+      <button type="button" role="tab" data-settings-tab="about" aria-selected="false">关于</button>
+    </div>
+
+    <div class="settings-panel" data-settings-panel="status">
+      <div class="settings-grid">
+        <section class="card" id="statusCard" aria-label="任务状态">
+          <div class="card-head"><h2>任务状态</h2><button type="button" class="btn small" id="reloadStatusBtn">刷新</button></div>
+          <div class="stat-grid" id="statGrid"></div>
+          <div class="token-row">
+            <label for="tokenInput">管理令牌（仅保存在当前浏览器会话）</label>
+            <div class="inline">
+              <input id="tokenInput" type="password" autocomplete="off" placeholder="ADMIN_TOKEN">
+              <button type="button" class="btn small" id="saveTokenBtn">保存</button>
+              <button type="button" class="btn small ghost" id="clearTokenBtn">清除</button>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn primary" id="refreshBtn">立即刷新</button>
+          </div>
+          <p class="hint" id="refreshHint"></p>
+        </section>
+
+        <section class="card" id="logsCard" aria-label="最近日志">
+          <div class="card-head"><h2>最近日志</h2><button type="button" class="btn small" id="loadLogsBtn">读取日志</button></div>
+          <div id="logsBox"><div class="empty">输入管理令牌后读取日志</div></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="settings-panel" data-settings-panel="config" hidden>
+      <section class="card" id="configCard" aria-label="参数设置">
+        <div class="card-head">
+          <h2>参数设置</h2>
           <div class="inline">
-            <input id="tokenInput" type="password" autocomplete="off" placeholder="ADMIN_TOKEN">
-            <button type="button" class="btn small" id="saveTokenBtn">保存</button>
-            <button type="button" class="btn small ghost" id="clearTokenBtn">清除</button>
+            <button type="button" class="btn small primary" id="editConfigBtn">修改</button>
+            <button type="button" class="btn small" id="reloadConfigBtn">重新读取</button>
           </div>
         </div>
-        <div class="actions">
-          <button type="button" class="btn primary" id="refreshBtn">立即刷新</button>
-        </div>
-        <p class="hint" id="refreshHint"></p>
-      </section>
-
-      <section class="card" id="logsCard" aria-label="最近日志">
-        <div class="card-head"><h2>最近日志</h2><button type="button" class="btn small" id="loadLogsBtn">读取日志</button></div>
-        <div id="logsBox"><div class="empty">输入管理令牌后读取日志</div></div>
-      </section>
-
-      <section class="card" id="configCard" aria-label="参数设置">
-        <div class="card-head"><h2>参数设置</h2><button type="button" class="btn small" id="reloadConfigBtn">重新读取</button></div>
         <p class="hint">保存后写入配置目录的 <code>.env</code>，并立即对抓取与订阅地址生效；<code>WEB_PORT</code> 等系统项仍需修改 <code>.env</code> 后重启服务。敏感项留空表示保持原值。</p>
-        <form id="configForm" autocomplete="off">
-          <div id="configBox" class="config-form"><div class="empty">加载中…</div></div>
+        <p class="hint" id="configNotice" role="status"></p>
+        <div id="configSummary" class="config-summary"><div class="empty">加载中…</div></div>
+        <form id="configForm" autocomplete="off" hidden>
+          <div id="configBox" class="config-form"></div>
           <div class="actions config-actions">
             <button type="submit" class="btn primary" id="saveConfigBtn">保存设置</button>
+            <button type="button" class="btn" id="cancelConfigBtn">取消</button>
             <span class="hint" id="configMessage" role="status"></span>
           </div>
         </form>
       </section>
+    </div>
 
+    <div class="settings-panel" data-settings-panel="layout" hidden>
       <section class="card layout-card" id="layoutCard" aria-label="自定义分组">
         <div class="card-head">
           <h2>自定义分组</h2>
@@ -166,6 +188,39 @@
           <button type="button" class="btn ghost" id="resetLayoutBtn">恢复默认种子</button>
           <span class="hint" id="layoutMessage" role="status"></span>
         </div>
+      </section>
+    </div>
+
+    <div class="settings-panel" data-settings-panel="about" hidden>
+      <section class="card about-card" id="aboutCard" aria-label="关于">
+        <div class="about-head">
+          <span class="brand-mark" aria-hidden="true">H</span>
+          <div>
+            <h2>HEIPTV <span class="badge accent" id="aboutVersion">版本 —</span></h2>
+            <p class="muted">河北联通 IPTV · 飞牛 fnOS 应用</p>
+          </div>
+        </div>
+        <p>把河北联通 IPTV 的频道列表、节目单（EPG）、台标转换为局域网可用的 Web 服务与多种订阅地址，并打包为飞牛 fnOS 原生应用（FPK）。</p>
+        <div class="about-grid">
+          <div class="about-item">
+            <h3>播放链路</h3>
+            <p>播放由局域网内的 rtp2httpd 承担（IGMP 组播转单播、RTSP 回看、FCC）；本应用负责抓取、生成、页面与管理接口。</p>
+          </div>
+          <div class="about-item">
+            <h3>项目与致谢</h3>
+            <p>基于 <a href="https://github.com/qiangge1988/heiptv" target="_blank" rel="noopener">qiangge1988/heiptv</a> 与上游 <a href="https://github.com/xinjiawei1/heiptv" target="_blank" rel="noopener">xinjiawei1/heiptv</a> 改造；分组、订阅与 FPK 结构参考 <a href="https://github.com/justinguo7777/jsydiptv" target="_blank" rel="noopener">justinguo7777/jsydiptv</a>（MIT）。</p>
+          </div>
+          <div class="about-item">
+            <h3>服务信息</h3>
+            <p id="aboutBase">服务地址：—</p>
+            <p id="aboutPlayer">播放器地址：—</p>
+          </div>
+          <div class="about-item">
+            <h3>使用说明</h3>
+            <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/sources.html" target="_blank" rel="noopener">/sources.html</a>、<a href="/playlists.html" target="_blank" rel="noopener">/playlists.html</a> 仍可访问。</p>
+          </div>
+        </div>
+        <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>。</p>
       </section>
     </div>
   </section>

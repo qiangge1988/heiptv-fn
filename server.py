@@ -357,6 +357,31 @@ def task_running(name):
         return False
 
 
+def app_version():
+    """读取应用版本：FPK 内的 www/VERSION，开发环境回退 fpk/manifest。"""
+    ui_version = os.path.join(heiptv_env.ui_dir(), 'VERSION')
+    candidates = [
+        (ui_version, 'text'),
+        (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fpk', 'manifest'), 'manifest'),
+    ]
+    for path, kind in candidates:
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                if kind == 'text':
+                    value = f.read().strip()
+                    if re.fullmatch(r'\d+\.\d+\.\d+[A-Za-z0-9._-]*', value):
+                        return value
+                else:
+                    for line in f:
+                        if line.startswith('version='):
+                            value = line.split('=', 1)[1].strip()
+                            if value:
+                                return value
+        except OSError:
+            continue
+    return ''
+
+
 def read_status():
     root = web_root()
     status = {}
@@ -374,6 +399,7 @@ def read_status():
         status['updated'] = snapshot.get('updated') or status.get('updated')
 
     options = subscriptions.options_from_env()
+    status['version'] = app_version()
     status['running'] = {'iptv': task_running('iptv'), 'logo': task_running('logo')}
     status['refresh_in_progress'] = REFRESH_LOCK.locked()
     status['admin_token_set'] = bool(admin_token())

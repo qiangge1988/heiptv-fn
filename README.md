@@ -16,7 +16,7 @@
   - 智能：按内容分类，4K 置顶（央视 / 卫视 / 河北 / 地方 / 影视 / 少儿 / 体育 / 生活纪录 / 音乐戏曲 / 购物 / 其他）
   - 自定义：`layout.json`，支持规则、手动归组（可多组）、隐藏、组内与组排序、重新编号
 - **统一订阅产物**：智能 / 自定义清单、FongMi 配置、TVBox 配置、FongMi 按天 EPG、XMLTV，旧清单全部保留
-- **新版 Web 界面**：观看、订阅、设置（参数设置、自定义分组编辑器、日志、状态）
+- **新版 Web 界面**：观看、订阅、设置（状态与日志、参数设置、自定义分组编辑器、关于）
 - **页面直接改参数**：在「设置 → 参数设置」修改 `LAN_SERVER`、`BOFANG_SERVER`、鉴权参数、`ADMIN_TOKEN`、自动更新时间等，保存写入配置目录的 `.env` 并立即生效
 - **定时更新**：按 `UPDATE_TIMES` 自动抓取频道 / 节目单（默认每天 01:00、13:00），Logo 在每次更新后 1 分钟下载
 - **可靠发布**：快照与渲染分离；暂存 → 校验 → 备份 → 原子替换；节目单异常减少时中止并保留旧文件
@@ -26,7 +26,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.2.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.3.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -144,11 +144,14 @@ external-m3u-update-interval = 3600
 
 ### 设置（`/#settings`）
 
-- **任务状态**：频道数、节目数、最近更新、最近校验、磁盘剩余、调度状态；“立即刷新”
-- **管理令牌**：只保存在当前浏览器会话（`sessionStorage`）；刷新、日志、分组保存需要
-- **参数设置**：表单直接修改 `.env` 并热生效（见下方）
-- **最近日志**：读取四个日志尾部并脱敏
-- **自定义分组编辑器**：见下一节
+- 设置页按标签分为 **状态与日志** / **参数设置** / **自定义分组** / **关于**
+- **状态与日志**
+  - **任务状态**：频道数、节目数、最近更新、最近校验、磁盘剩余、调度状态；“立即刷新”
+  - **管理令牌**：只保存在当前浏览器会话（`sessionStorage`）；刷新、日志、分组保存需要
+  - **最近日志**：读取四个日志尾部并脱敏
+- **参数设置**：默认显示只读摘要（敏感项只显示已设置 / 未设置），点「修改」才展开表单，可直接修改 `.env` 并热生效（见下方）；「取消」放弃未保存的修改
+- **自定义分组**：自定义分组编辑器（见下一节）
+- **关于**：应用版本、服务地址、播放器地址、项目致谢与旧页面入口
 - 旧页面 `/sources.html`、`/playlists.html`、`/channels/`、`/logo/` 继续生成并保留
 
 ## 参数设置（页面直接改 `.env`）
@@ -240,7 +243,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.2, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.3, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -255,19 +258,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.2`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.3`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.2）
-git add fpk/manifest && git commit -m "chore: release 2.0.2" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.3）
+git add fpk/manifest && git commit -m "chore: release 2.0.3" && git push
 # 2. 打同名标签并推送
-git tag v2.0.2
-git push origin v2.0.2
+git tag v2.0.3
+git push origin v2.0.3
 ```
 
-如果标签打错提交：`git tag -f v2.0.2 && git push -f origin v2.0.2`。
+如果标签打错提交：`git tag -f v2.0.3 && git push -f origin v2.0.3`。
 
 ## 目录结构
 

@@ -133,6 +133,7 @@ class ServerApiTest(unittest.TestCase):
         self.assertTrue(data['files']['Smart.m3u']['exists'])
         self.assertEqual(data['web_port'], '18123')
         self.assertEqual(data['player_url'], 'http://192.168.1.20:5140/player')
+        self.assertRegex(data.get('version') or '', r'^\d+\.\d+\.\d+')
         code, data = self.get_json('/api/config')
         self.assertEqual(code, 200)
         self.assertEqual(data['config']['USER_ID'], '未设置')
