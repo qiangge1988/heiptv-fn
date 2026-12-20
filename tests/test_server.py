@@ -3,9 +3,11 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 # 在导入 server 前设置运行环境（server 在 import 时读取 ADMIN_TOKEN 等）
@@ -164,6 +166,33 @@ class ServerApiTest(unittest.TestCase):
         code, _data = self.get_json('/api/programs?id=../x&date=2026-12-20')
         self.assertEqual(code, 400)
 
+    def test_catchup_api(self):
+        now = int(time.time())
+        start, end = now - 7200, now - 3600
+        code, data = self.get_json('/api/catchup?id=1&start=%d&end=%d' % (start, end))
+        self.assertEqual(code, 200)
+        tz8 = timezone(timedelta(hours=8))
+        from_ts = datetime.fromtimestamp(start, tz8).strftime('%Y%m%d%H%M%S')
+        to_ts = datetime.fromtimestamp(end, tz8).strftime('%Y%m%d%H%M%S')
+        seek = 'playseek=%s-%s' % (from_ts, to_ts)
+        self.assertEqual(
+            data['url'],
+            'http://192.168.1.20:5140/rtsp/10.0.0.1/live/1.smil?token=abc&' + seek)
+        self.assertEqual(data['rtsp'], 'rtsp://10.0.0.1/live/1.smil?token=abc&' + seek)
+        self.assertEqual((data['from'], data['to']), (from_ts, to_ts))
+        self.assertEqual(data['name'], 'CCTV-1 综合')
+        # 尚未结束 / 参数错误 / 频道 id 非法
+        code, _data = self.get_json('/api/catchup?id=1&start=%d&end=%d' % (now, now + 3600))
+        self.assertEqual(code, 400)
+        code, _data = self.get_json('/api/catchup?id=1&start=100&end=50')
+        self.assertEqual(code, 400)
+        code, _data = self.get_json('/api/catchup?id=1&start=abc&end=50')
+        self.assertEqual(code, 400)
+        code, _data = self.get_json('/api/catchup?id=../x&start=1&end=2')
+        self.assertEqual(code, 400)
+        code, _data = self.get_json('/api/catchup?id=999&start=%d&end=%d' % (start, end))
+        self.assertEqual(code, 404)
+
     def test_epg_day_endpoint(self):
         code, _headers, body = self.request('/epg/1/2026-12-20.json')
         self.assertEqual(code, 200)
@@ -184,9 +213,17 @@ class ServerApiTest(unittest.TestCase):
         smart = next(s for s in data['by_scheme'] if s['id'] == 'smart')
         smart_file = next(f for f in smart['files'] if f['name'] == 'Smart.m3u')
         self.assertTrue(smart_file['exists'])
+        # 每个分组方案都单独列出共用的 XMLTV 节目单卡片
+        self.assertEqual(sum(1 for f in smart['files'] if f['name'] == 'PL.xml.gz'), 1)
         player_ids = [p['id'] for p in data['by_player']]
         self.assertIn('fongmi', player_ids)
         self.assertIn('tvbox', player_ids)
+        ap = next(p for p in data['by_player'] if p['id'] == 'ap')
+        self.assertIn('PL.xml.gz', [f['name'] for f in ap['items']])
+        rtp = next(p for p in data['by_player'] if p['id'] == 'rtp2httpd-replay')
+        rtp_names = [f['name'] for f in rtp['items']]
+        self.assertIn('Smart.m3u', rtp_names)
+        self.assertIn('Ku9.m3u', rtp_names)
 
     def test_layout_preview_and_save_requires_token(self):
         draft = json.loads(json.dumps(self.layout))

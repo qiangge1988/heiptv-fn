@@ -217,7 +217,8 @@ input::placeholder { color: var(--muted); opacity: 0.75; }
 .guide-row.past { color: var(--muted); }
 .guide-time { font-family: var(--mono); font-size: 0.8rem; }
 .guide-title { font-weight: 500; overflow-wrap: anywhere; }
-.guide-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.guide-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.guide-catchup-btn { white-space: nowrap; }
 
 .group-block { margin-bottom: 8px; }
 .group-head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 6px 8px 4px; }

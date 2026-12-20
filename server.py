@@ -5,7 +5,7 @@
 一个进程同时负责：
   - 新前端静态资源（/、/ui/*）
   - 旧页面与订阅产物等静态文件（/channels/、/logo/、/sources.html、*.m3u ...）
-  - JSON API（/api/status、/api/channels、/api/programs、/api/layout、/api/subscriptions 等）
+  - JSON API（/api/status、/api/channels、/api/programs、/api/catchup、/api/layout、/api/subscriptions 等）
   - FongMi 按天节目单（/epg/<频道ID>/<YYYY-MM-DD>.json）
   - 进程内定时任务（每天 01:00 / 13:00 抓取，01:01 / 13:01 下载 Logo）
 
@@ -28,7 +28,7 @@ import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 from dotenv import load_dotenv
 
@@ -794,6 +794,63 @@ def _api_programs(query):
     }
 
 
+def _api_catchup(query):
+    """拼接单条节目的回看直链（rtp2httpd RTSP→HTTP）。
+
+    GET /api/catchup?id=<频道ID>&start=<epoch秒>&end=<epoch秒>
+    返回形如 http://BOFANG_SERVER:LIVE_PORT/rtsp/<主机>:<端口>/<路径>?playseek=YYYYMMDDHHMMSS-YYYYMMDDHHMMSS
+    的时间按 Asia/Shanghai 输出，与 M3U catchup-source 里 ${(b)...}-${(e)...} 的口径一致。
+    """
+    uid = (query.get('id') or query.get('channel') or [''])[0].strip()
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', uid):
+        return 400, {'ok': False, 'error': '频道 id 无效'}
+    try:
+        start = int((query.get('start') or [''])[0])
+        end = int((query.get('end') or [''])[0])
+    except (TypeError, ValueError):
+        return 400, {'ok': False, 'error': 'start / end 必须是 Unix 秒时间戳'}
+    if end <= start:
+        return 400, {'ok': False, 'error': '结束时间必须晚于开始时间'}
+    if end > int(time.time()) + 60:
+        return 400, {'ok': False, 'error': '该节目尚未结束，无法回看'}
+
+    snapshot = get_snapshot()
+    if snapshot is None:
+        return 404, {'ok': False, 'error': '频道数据尚未生成，请先执行一次更新'}
+    ch = next((c for c in snapshot.get('channels') or [] if str(c.get('id')) == uid), None)
+    if ch is None:
+        return 404, {'ok': False, 'error': '频道不存在'}
+    if not ch.get('has_catchup'):
+        return 400, {'ok': False, 'error': '该频道不支持回看'}
+
+    options = subscriptions.options_from_env()
+    if not (options.get('bofang_server') or '').strip():
+        return 400, {'ok': False, 'error': '未配置 BOFANG_SERVER，无法生成回看地址'}
+    rtsp = subscriptions._rtsp_url(ch, options)
+    parts = urlsplit(rtsp)
+    if parts.scheme.lower() != 'rtsp' or not parts.netloc:
+        return 400, {'ok': False, 'error': '频道缺少有效的 RTSP 回看地址'}
+
+    from_ts = datetime.fromtimestamp(start, TZ8).strftime('%Y%m%d%H%M%S')
+    to_ts = datetime.fromtimestamp(end, TZ8).strftime('%Y%m%d%H%M%S')
+    seek = 'playseek=%s-%s' % (from_ts, to_ts)
+    raw_query = '&'.join(
+        p for p in parts.query.split('&') if p and not p.lower().startswith('playseek='))
+    query_str = (raw_query + '&' + seek) if raw_query else seek
+    proxy_url = '%s/rtsp/%s%s?%s' % (
+        subscriptions.bofang_base(options), parts.netloc, parts.path or '/', query_str)
+    rtsp_url = 'rtsp://%s%s?%s' % (parts.netloc, parts.path or '/', query_str)
+    return 200, {
+        'ok': True,
+        'id': uid,
+        'name': ch.get('name', ''),
+        'url': proxy_url,
+        'rtsp': rtsp_url,
+        'from': from_ts,
+        'to': to_ts,
+    }
+
+
 def _api_layout_get():
     snapshot = get_snapshot()
     layout, err, seeded = current_layout(snapshot)
@@ -836,11 +893,15 @@ def _api_subscriptions():
     def has_file(name):
         return os.path.isfile(os.path.join(root, name))
 
+    def epg_item():
+        return item('PL.xml.gz', 'XMLTV 节目单（三套方案共用）', '在播放器 EPG 设置里填此地址')
+
     by_scheme = [
         {
             'id': 'default', 'label': '默认分组', 'hint': '沿用现有台号/名称分组规则，旧文件与旧地址不变。',
             'files': [
                 item('Ku9.m3u', '直播 + 回看（通用 / 酷9 / FongMi / DIYP）', 'HTTP 直播（rtp2httpd）+ RTSP catchup-source'),
+                epg_item(),
                 item('LanReplay.m3u', 'rtp2httpd 回看清单', 'RTSP 主地址 + catchup-source，供 external-m3u 节目单回看'),
                 item('LanLive.m3u', '内网直播', 'HTTP 直播，经 rtp2httpd 组播转单播'),
                 item('Replay.m3u', '普通回看（append 写法）', '不兼容 rtp2httpd 回看'),
@@ -853,6 +914,7 @@ def _api_subscriptions():
             'id': 'smart', 'label': '智能分组', 'hint': '按内容分类，4K 置顶。',
             'files': [
                 item('Smart.m3u', '直播 + 回看（通用 / 酷9 / FongMi）', 'HTTP 直播 + 完整 RTSP catchup-source'),
+                epg_item(),
                 item('SmartLive.m3u', '纯直播（rtp2httpd）', 'HTTP 直播，无回看'),
                 item('SmartReplay.m3u', 'rtp2httpd 回看清单', 'RTSP 主地址 + catchup-source'),
             ],
@@ -861,6 +923,7 @@ def _api_subscriptions():
             'id': 'mine', 'label': '自定义分组', 'hint': '在「设置 → 自定义分组」里调整分组与顺序后更新。',
             'files': [
                 item('Mine.m3u', '直播 + 回看（通用 / 酷9 / FongMi）', 'HTTP 直播 + 完整 RTSP catchup-source'),
+                epg_item(),
                 item('MineLive.m3u', '纯直播（rtp2httpd）', 'HTTP 直播，无回看'),
                 item('MineReplay.m3u', 'rtp2httpd 回看清单', 'RTSP 主地址 + catchup-source'),
             ],
@@ -873,25 +936,29 @@ def _api_subscriptions():
             'items': [item('fongmi.json', 'fongmi.json 配置地址', '内含智能 / 自定义 / 默认三套直播与按天 EPG')],
         },
         {
-            'id': 'tvbox', 'label': 'TVBox / 影视仓', 'hint': '在直播设置里添加 tvbox.json，节目单使用 PL.xml.gz。',
+            'id': 'tvbox', 'label': 'TVBox / 影视仓', 'hint': '在直播设置里添加 tvbox.json（已内置节目单地址）。',
             'items': [item('tvbox.json', 'tvbox.json 配置地址', '三套方案直播入口 + XMLTV 节目单')],
         },
         {
             'id': 'ap', 'label': '酷9 / APTV / DIYP / 通用',
-            'hint': '播放列表支持 HTTP 直播 + catchup-source（${(b)...} 占位符）。',
+            'hint': '播放列表支持 HTTP 直播 + catchup-source（${(b)...} 占位符）；手动配置节目单请用下方的 XMLTV 地址。',
             'items': [
                 item('Smart.m3u', '智能分组'),
                 item('Mine.m3u', '自定义分组'),
                 item('Ku9.m3u', '默认分组'),
+                item('PL.xml.gz', 'XMLTV 节目单', '在播放器 EPG 设置里填此地址（三套方案共用）'),
             ],
         },
         {
-            'id': 'rtp2httpd-replay', 'label': 'rtp2httpd 回看（external-m3u）',
-            'hint': '在 rtp2httpd 配置 external-m3u 指向以下地址，回看入口在播放器节目单里。',
+            'id': 'rtp2httpd-replay', 'label': 'rtp2httpd 内置播放器（external-m3u）',
+            'hint': 'external-m3u 指向下面带 catchup-source 的「直播 + 回看」清单（推荐 Smart.m3u / Mine.m3u / Ku9.m3u），播放器的「节目单」里即可点已播节目回看。',
             'items': [
-                item('SmartReplay.m3u', '智能分组回看'),
-                item('MineReplay.m3u', '自定义分组回看'),
-                item('LanReplay.m3u', '默认分组回看'),
+                item('Smart.m3u', '智能分组（推荐）', '直播 + catchup-source + XMLTV'),
+                item('Mine.m3u', '自定义分组（推荐）', '直播 + catchup-source + XMLTV'),
+                item('Ku9.m3u', '默认分组（推荐）', '直播 + catchup-source + XMLTV'),
+                item('SmartReplay.m3u', '智能分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
+                item('MineReplay.m3u', '自定义分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
+                item('LanReplay.m3u', '默认分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
             ],
         },
         {
@@ -1191,6 +1258,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == '/api/programs':
             code, payload = _api_programs(query)
+            self._json(code, payload, head=head)
+            return
+        if path == '/api/catchup':
+            code, payload = _api_catchup(query)
             self._json(code, payload, head=head)
             return
         if path == '/api/layout':

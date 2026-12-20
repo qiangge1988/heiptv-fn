@@ -380,7 +380,10 @@
       const cls = p.live ? ' live' : (p.past ? ' past' : '');
       const tags = [];
       if (p.live) tags.push('<span class="badge live">直播中</span>');
-      if (p.past && ch.has_catchup) tags.push('<span class="badge accent">播放器回看</span>');
+      if (p.past && ch.has_catchup) {
+        tags.push('<span class="badge accent">可回看</span>');
+        tags.push(`<button type="button" class="btn small ghost guide-catchup-btn" data-catchup-id="${esc(ch.id)}" data-catchup-start="${p.s}" data-catchup-end="${p.e}" title="复制回看直链（rtp2httpd RTSP→HTTP），可粘贴到 VLC / FFmpeg 等支持 HTTP-TS 的播放器">复制回看</button>`);
+      }
       return `<div class="guide-row${cls}">
         <span class="guide-time">${esc(p.start)}–${esc(p.end)}</span>
         <span class="guide-title">${esc(p.title)}</span>
@@ -1133,6 +1136,22 @@
       if (sel) selectChannel(sel.dataset.select);
     });
     $('#guidePlayBtn').addEventListener('click', () => { if (state.selected) playChannel(state.selected); });
+    $('#guideList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-catchup-id]');
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        const data = await api(`/api/catchup?id=${encodeURIComponent(btn.dataset.catchupId)}&start=${encodeURIComponent(btn.dataset.catchupStart)}&end=${encodeURIComponent(btn.dataset.catchupEnd)}`);
+        const url = data.url || '';
+        const ok = await copyText(url);
+        if (ok) toast('已复制回看地址');
+        else if (url) window.prompt('回看地址（请手动复制）', url);
+      } catch (err) {
+        toast(err.message || '获取回看地址失败');
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $('#guidePrevDay').addEventListener('click', () => { state.guideDate = shiftDate(state.guideDate, -1); loadGuide(); });
     $('#guideNextDay').addEventListener('click', () => { state.guideDate = shiftDate(state.guideDate, 1); loadGuide(); });
     $('#guideDate').addEventListener('change', (e) => {
