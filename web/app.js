@@ -159,7 +159,7 @@
   };
   if (!['default', 'smart', 'mine'].includes(state.scheme)) state.scheme = 'smart';
   if (!['by_scheme', 'by_player'].includes(state.subView)) state.subView = 'by_scheme';
-  const SETTINGS_TABS = ['status', 'config', 'layout', 'about'];
+  const SETTINGS_TABS = ['status', 'config', 'layout'];
   if (!SETTINGS_TABS.includes(state.settingsTab)) state.settingsTab = 'status';
 
   // 网页内回看播放器（mpegts.js + MSE，播放 rtp2httpd 的 HTTP-TS 回看流）
@@ -202,13 +202,14 @@
 
   function route() {
     const raw = location.hash.slice(1);
-    const page = ['watch', 'subscriptions', 'settings'].includes(raw) ? raw : 'watch';
+    const page = ['watch', 'subscriptions', 'settings', 'about'].includes(raw) ? raw : 'watch';
     state.page = page;
     $$('.page').forEach((sec) => { sec.hidden = sec.id !== `page-${page}`; });
     $$('.nav-link').forEach((a) => a.classList.toggle('on', a.dataset.page === page));
     if (page === 'watch') loadWatch();
     if (page === 'subscriptions') loadSubscriptions();
     if (page === 'settings') loadSettings();
+    if (page === 'about') loadAbout();
   }
 
   // ---------------------------------------------------------------- 观看页
@@ -705,9 +706,23 @@
     $('#refreshHint').textContent = busy
       ? '后台任务运行中…完成后会自动刷新状态。'
       : `定时任务：频道 ${sch.iptv || '01:00 / 13:00'}，Logo ${sch.logo || '01:01 / 13:01'}（${s.schedule_enabled === false ? '调度已关闭' : '已启用'}）；可在「参数设置」修改自动更新时间。`;
+    updateAboutFromStatus(s);
+  }
+
+  function updateAboutFromStatus(s) {
+    if (!s) return;
     $('#aboutVersion').textContent = `版本 ${s.version || '—'}`;
     $('#aboutBase').textContent = `服务地址：${s.base_url || '—'}`;
     $('#aboutPlayer').textContent = `播放器地址：${s.player_url || '未配置'}`;
+  }
+
+  async function loadAbout() {
+    try {
+      const s = await api('/api/status');
+      state.status = s;
+      updateAboutFromStatus(s);
+      updateHeaderFromStatus(s);
+    } catch (e) { /* 顶栏状态或登录跳转已处理 */ }
   }
 
   function pollRefresh() {

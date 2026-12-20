@@ -20,6 +20,7 @@
     <a class="nav-link" data-page="watch" href="#watch">观看</a>
     <a class="nav-link" data-page="subscriptions" href="#subscriptions">订阅</a>
     <a class="nav-link" data-page="settings" href="#settings">设置</a>
+    <a class="nav-link" data-page="about" href="#about">关于</a>
   </nav>
   <div class="top-status" id="topStatus" aria-live="polite">
     <span class="dot" id="statusDot"></span><span id="statusText">加载中…</span>
@@ -93,14 +94,13 @@
     <div class="section-head">
       <div>
         <h1>设置</h1>
-        <p class="muted">状态与日志、参数设置、自定义分组与关于。</p>
+        <p class="muted">状态与日志、参数设置与自定义分组。</p>
       </div>
     </div>
     <div class="segmented settings-tabs" id="settingsTabs" role="tablist" aria-label="设置分类">
       <button type="button" role="tab" data-settings-tab="status" aria-selected="true">状态与日志</button>
       <button type="button" role="tab" data-settings-tab="config" aria-selected="false">参数设置</button>
       <button type="button" role="tab" data-settings-tab="layout" aria-selected="false">自定义分组</button>
-      <button type="button" role="tab" data-settings-tab="about" aria-selected="false">关于</button>
     </div>
 
     <div class="settings-panel" data-settings-panel="status">
@@ -211,38 +211,46 @@
       </section>
     </div>
 
-    <div class="settings-panel" data-settings-panel="about" hidden>
-      <section class="card about-card" id="aboutCard" aria-label="关于">
-        <div class="about-head">
-          <span class="brand-mark" aria-hidden="true">H</span>
-          <div>
-            <h2>HEIPTV <span class="badge accent" id="aboutVersion">版本 —</span></h2>
-            <p class="muted">河北联通 IPTV · 飞牛 fnOS 应用</p>
-          </div>
-        </div>
-        <p>把河北联通 IPTV 的频道列表、节目单（EPG）、台标转换为局域网可用的 Web 服务与多种订阅地址，并打包为飞牛 fnOS 原生应用（FPK）。</p>
-        <div class="about-grid">
-          <div class="about-item">
-            <h3>播放链路</h3>
-            <p>播放由局域网内的 rtp2httpd 承担（IGMP 组播转单播、RTSP 回看、FCC）；本应用负责抓取、生成、页面与管理接口。</p>
-          </div>
-          <div class="about-item">
-            <h3>项目与致谢</h3>
-            <p>基于 <a href="https://github.com/qiangge1988/heiptv" target="_blank" rel="noopener">qiangge1988/heiptv</a> 与上游 <a href="https://github.com/xinjiawei1/heiptv" target="_blank" rel="noopener">xinjiawei1/heiptv</a> 改造；分组、订阅与 FPK 结构参考 <a href="https://github.com/justinguo7777/jsydiptv" target="_blank" rel="noopener">justinguo7777/jsydiptv</a>（MIT）。</p>
-          </div>
-          <div class="about-item">
-            <h3>服务信息</h3>
-            <p id="aboutBase">服务地址：—</p>
-            <p id="aboutPlayer">播放器地址：—</p>
-          </div>
-          <div class="about-item">
-            <h3>使用说明</h3>
-            <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/sources.html" target="_blank" rel="noopener">/sources.html</a>、<a href="/playlists.html" target="_blank" rel="noopener">/playlists.html</a> 仍可访问。</p>
-          </div>
-        </div>
-        <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>；网页内回看播放器使用 <a href="https://github.com/xqq/mpegts.js" target="_blank" rel="noopener">mpegts.js</a>（Apache-2.0）。</p>
-      </section>
+  </section>
+
+  <!-- 关于 -->
+  <section class="page" id="page-about" aria-label="关于" hidden>
+    <div class="section-head">
+      <div>
+        <h1>关于</h1>
+        <p class="muted">应用信息、项目致谢与使用说明。</p>
+      </div>
     </div>
+    <section class="card about-card" id="aboutCard" aria-label="关于 HEIPTV">
+      <div class="about-head">
+        <span class="brand-mark" aria-hidden="true">H</span>
+        <div>
+          <h2>HEIPTV <span class="badge accent" id="aboutVersion">版本 —</span></h2>
+          <p class="muted">河北联通 IPTV · 飞牛 fnOS 应用</p>
+        </div>
+      </div>
+      <p>把河北联通 IPTV 的频道列表、节目单（EPG）、台标转换为局域网可用的 Web 服务与多种订阅地址，并打包为飞牛 fnOS 原生应用（FPK）。</p>
+      <div class="about-grid">
+        <div class="about-item">
+          <h3>播放链路</h3>
+          <p>播放由局域网内的 rtp2httpd 承担（IGMP 组播转单播、RTSP 回看、FCC）；本应用负责抓取、生成、页面与管理接口。</p>
+        </div>
+        <div class="about-item">
+          <h3>项目与致谢</h3>
+          <p>基于 <a href="https://github.com/qiangge1988/heiptv" target="_blank" rel="noopener">qiangge1988/heiptv</a> 与上游 <a href="https://github.com/xinjiawei1/heiptv" target="_blank" rel="noopener">xinjiawei1/heiptv</a> 改造；分组、订阅与 FPK 结构参考 <a href="https://github.com/justinguo7777/jsydiptv" target="_blank" rel="noopener">justinguo7777/jsydiptv</a>（MIT）。</p>
+        </div>
+        <div class="about-item">
+          <h3>服务信息</h3>
+          <p id="aboutBase">服务地址：—</p>
+          <p id="aboutPlayer">播放器地址：—</p>
+        </div>
+        <div class="about-item">
+          <h3>使用说明</h3>
+          <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/sources.html" target="_blank" rel="noopener">/sources.html</a>、<a href="/playlists.html" target="_blank" rel="noopener">/playlists.html</a> 仍可访问。</p>
+        </div>
+      </div>
+      <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>；网页内回看播放器使用 <a href="https://github.com/xqq/mpegts.js" target="_blank" rel="noopener">mpegts.js</a>（Apache-2.0）。</p>
+    </section>
   </section>
 </main>
 
