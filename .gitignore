@@ -1,0 +1,12 @@
+.env
+/config/
+dist/
+*.log
+__pycache__/
+*.pyc
+output/
+venv/
+logs/
+.coze
+AGENTS.md
+.DS_Store
