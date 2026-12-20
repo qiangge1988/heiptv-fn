@@ -1,5 +1,5 @@
 appname=heiptv
-version=2.1.0
+version=2.1.1
 display_name=HEIPTV
 desc=河北联通 IPTV 直播源 / 回看 / 节目单自动更新。定时从河北联通 EPG 接口拉取频道表与节目单，生成 M3U、FongMi / TVBox 订阅与 XMLTV 节目单，内置观看、订阅和自定义分组页面。播放依赖局域网内的 rtp2httpd，并需在配置目录 .env 中填写抓包鉴权参数。
 source=thirdparty
@@ -18,4 +18,4 @@ micro_app=true
 ctl_stop=true
 service_port=18123
 checkport=true
-changelog=2.1.0：新增顶部一级「Logo」页面（/#logos，搜索 / 分组筛选 / 点击查看原图，位于设置与关于之间）；废弃旧的 sources.html / playlists.html 页面（不再生成，访问跳转 /#subscriptions）。
+changelog=2.1.1：修复新 Logo 页面台标框被旧样式影响变成细长竖条的问题，恢复 4:3 比例、整张卡片宽度与白底 contain 显示，观感与旧 Logo 页一致。

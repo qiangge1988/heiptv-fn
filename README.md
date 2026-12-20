@@ -28,7 +28,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.1.0.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.1.1.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -288,7 +288,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.1.0, service_port=18123
+├── manifest             # appname=heiptv, version=2.1.1, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -303,19 +303,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.1.0`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.1.1`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.1.0）
-git add fpk/manifest && git commit -m "chore: release 2.1.0" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.1.1）
+git add fpk/manifest && git commit -m "chore: release 2.1.1" && git push
 # 2. 打同名标签并推送
-git tag v2.1.0
-git push origin v2.1.0
+git tag v2.1.1
+git push origin v2.1.1
 ```
 
-如果标签打错提交：`git tag -f v2.1.0 && git push -f origin v2.1.0`。
+如果标签打错提交：`git tag -f v2.1.1 && git push -f origin v2.1.1`。
 
 ## 目录结构
 
