@@ -977,14 +977,14 @@ def _api_subscriptions():
         },
         {
             'id': 'rtp2httpd-replay', 'label': 'rtp2httpd 内置播放器（external-m3u）',
-            'hint': 'external-m3u 指向下面带 catchup-source 的「直播 + 回看」清单（推荐 Smart.m3u / Mine.m3u / Ku9.m3u），播放器的「节目单」里即可点已播节目回看。',
+            'hint': 'external-m3u 指向下面专为 rtp2httpd 适配的回看清单（LanReplay.m3u / SmartReplay.m3u / MineReplay.m3u，RTSP 主地址 + catchup-source + XMLTV），播放器的「节目单」里即可点已播节目回看；也可用带 catchup-source 的 Smart.m3u / Mine.m3u / Ku9.m3u（HTTP 直播 + FCC）。',
             'items': [
-                item('Smart.m3u', '智能分组（推荐）', '直播 + catchup-source + XMLTV'),
-                item('Mine.m3u', '自定义分组（推荐）', '直播 + catchup-source + XMLTV'),
-                item('Ku9.m3u', '默认分组（推荐）', '直播 + catchup-source + XMLTV'),
-                item('SmartReplay.m3u', '智能分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
-                item('MineReplay.m3u', '自定义分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
-                item('LanReplay.m3u', '默认分组回看清单（RTSP 主地址）', 'RTSP 主地址 + catchup-source'),
+                item('LanReplay.m3u', '默认分组回看清单（推荐）', 'RTSP 主地址 + catchup-source + XMLTV'),
+                item('SmartReplay.m3u', '智能分组回看清单（推荐）', 'RTSP 主地址 + catchup-source + XMLTV'),
+                item('MineReplay.m3u', '自定义分组回看清单（推荐）', 'RTSP 主地址 + catchup-source + XMLTV'),
+                item('Smart.m3u', '智能分组直播 + 回看', 'HTTP 直播（/udp/ + FCC）+ catchup-source + XMLTV'),
+                item('Mine.m3u', '自定义分组直播 + 回看', 'HTTP 直播（/udp/ + FCC）+ catchup-source + XMLTV'),
+                item('Ku9.m3u', '默认分组直播 + 回看', 'HTTP 直播（/udp/ + FCC）+ catchup-source + XMLTV'),
             ],
         },
         {

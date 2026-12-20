@@ -227,6 +227,7 @@ class ServerApiTest(unittest.TestCase):
         self.assertIn('PL.xml.gz', [f['name'] for f in ap['items']])
         rtp = next(p for p in data['by_player'] if p['id'] == 'rtp2httpd-replay')
         rtp_names = [f['name'] for f in rtp['items']]
+        self.assertEqual(rtp_names[:3], ['LanReplay.m3u', 'SmartReplay.m3u', 'MineReplay.m3u'])
         self.assertIn('Smart.m3u', rtp_names)
         self.assertIn('Ku9.m3u', rtp_names)
 

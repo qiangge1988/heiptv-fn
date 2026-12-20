@@ -26,7 +26,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.4.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.5.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -75,24 +75,24 @@ rtp2httpd 仍需要部署在同一局域网内的设备上（NAS 或其他小主
 
 ```ini
 [global]
-# 浏览器播放器频道来源：用带 catchup-source 的清单，内置播放器才有节目单和点击回看
-external-m3u = http://NAS-IP:18123/Smart.m3u
+# 浏览器播放器频道来源：rtp2httpd 回看清单（RTSP 主地址 + catchup-source + XMLTV）
+external-m3u = http://NAS-IP:18123/LanReplay.m3u
 external-m3u-update-interval = 3600
 # 允许本应用页面（http://NAS-IP:18123）跨域读取回看流（网页内直接回看需要）
 cors-allow-origin = *
 ```
 
-`external-m3u` 建议指向下面三份「直播 + catchup-source」清单之一（按分组方案选择）：
+`external-m3u` 指向下面三份专为 rtp2httpd 适配的回看清单之一（按分组方案选择）：
 
 | 清单 | 分组方案 |
 |------|----------|
-| `Smart.m3u` | 智能分组（推荐） |
-| `Mine.m3u` | 自定义分组 |
-| `Ku9.m3u` | 默认分组 |
+| `LanReplay.m3u` | 默认分组（推荐） |
+| `SmartReplay.m3u` | 智能分组 |
+| `MineReplay.m3u` | 自定义分组 |
 
-- 这三份清单同时带有 `catchup-source="rtsp://...?playseek=..."` 与 `x-tvg-url=PL.xml.gz`；rtp2httpd 会把它转换成自己的时移服务与节目单，内置播放器 `/player` 的「节目单」里点已播节目即可回看
-- 不要再用 `iptv.m3u` 作为浏览器播放器的频道来源：它是原始组播源（`rtp://`），没有 `catchup-source`，播放器里没有回看入口
-- 如果播放设备需要纯 RTSP 主地址的回看清单，也可用 `LanReplay.m3u` / `SmartReplay.m3u` / `MineReplay.m3u`（RTSP 主地址 + catchup-source）
+- 这三份清单主地址是 RTSP（rtp2httpd 会转成 `/rtsp/...` HTTP 流），并带有 `catchup-source="rtsp://...?playseek=..."` 与 `x-tvg-url=PL.xml.gz`；rtp2httpd 会把它们转换成自己的时移服务与节目单，内置播放器 `/player` 的「节目单」里点已播节目即可回看
+- 也可以用带 `catchup-source` 的 `Smart.m3u` / `Mine.m3u` / `Ku9.m3u`（HTTP 直播 `/udp/` + FCC 快速换台，主要用于酷9 / FongMi / APTV 等播放器）；它们同样带 `x-tvg-url`，rtp2httpd 也能识别
+- 不要用 `iptv.m3u` 作为浏览器播放器的频道来源：它是原始组播源（`rtp://`），没有 `catchup-source`，播放器里没有回看入口
 - 修改 `external-m3u` / `cors-allow-origin` 后，等 `external-m3u-update-interval` 到期或重启 rtp2httpd 生效（内置播放器会刷新 `/playlist.m3u`）
 
 - 直播与回看由 rtp2httpd 负责，本应用只提供地址；`BOFANG_SERVER` 和 `LIVE_PORT` 必须从 NAS 可达
@@ -247,7 +247,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.4, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.5, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -262,19 +262,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.4`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.5`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.4）
-git add fpk/manifest && git commit -m "chore: release 2.0.4" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.5）
+git add fpk/manifest && git commit -m "chore: release 2.0.5" && git push
 # 2. 打同名标签并推送
-git tag v2.0.4
-git push origin v2.0.4
+git tag v2.0.5
+git push origin v2.0.5
 ```
 
-如果标签打错提交：`git tag -f v2.0.4 && git push -f origin v2.0.4`。
+如果标签打错提交：`git tag -f v2.0.5 && git push -f origin v2.0.5`。
 
 ## 目录结构
 
@@ -329,7 +329,7 @@ python3 -m unittest discover -s tests -v
 - **保存参数 403**：已设置过 `ADMIN_TOKEN` 时，需先在「任务状态」填写当前令牌；首次未设置令牌时，在下方“管理令牌”配置项填写后保存即可
 - **改了 `UPDATE_TIMES` 没立刻跑**：调度按分钟匹配，保存后下一轮循环（≤10 秒）读取新时间；可点「立即刷新」马上抓取
 - **新订阅或自定义分组未生效**：播放器有订阅缓存，手动刷新订阅；rtp2httpd 的 `external-m3u-update-interval` 控制刷新周期
-- **rtp2httpd 回看**：`external-m3u` 指向 `Smart.m3u` / `Mine.m3u` / `Ku9.m3u`（带 `catchup-source` 与 XMLTV）后，在内置播放器的「节目单」里点已播节目回看；仍指向 `iptv.m3u` 时没有回看入口。网页节目单点击已播节目会直接调用 mpegts.js 播放 `/api/catchup` 直链（需 rtp2httpd 配置 `cors-allow-origin = *`），跨域失败或浏览器不支持编码时用「用播放器打开」兜底
+- **rtp2httpd 回看**：`external-m3u` 指向 `LanReplay.m3u` / `SmartReplay.m3u` / `MineReplay.m3u`（RTSP 主地址 + `catchup-source` + XMLTV）后，在内置播放器的「节目单」里点已播节目回看（`Smart.m3u` / `Mine.m3u` / `Ku9.m3u` 也可用）；仍指向 `iptv.m3u` 时没有回看入口。网页节目单点击已播节目会直接调用 mpegts.js 播放 `/api/catchup` 直链（需 rtp2httpd 配置 `cors-allow-origin = *`），跨域失败或浏览器不支持编码时用「用播放器打开」兜底
 - **网页播放弹窗空白 / 被拦截**：使用弹窗右上角“新窗口打开”；确认 `BOFANG_SERVER` 可达
 - **FPK 中的 `.env` 在哪**：应用配置目录（fnOS 注入的 `TRIM_PKGETC`）下的 `.env`，安装时自动生成模板；页面参数设置也会写这里
 - **日志里出现 `ADMIN_TOKEN` 未设置**：正常提示；首次在页面保存参数并填写管理令牌后自动消失

@@ -1,5 +1,5 @@
 appname=heiptv
-version=2.0.4
+version=2.0.5
 display_name=HEIPTV
 desc=河北联通 IPTV 直播源 / 回看 / 节目单自动更新。定时从河北联通 EPG 接口拉取频道表与节目单，生成 M3U、FongMi / TVBox 订阅与 XMLTV 节目单，内置观看、订阅和自定义分组页面。播放依赖局域网内的 rtp2httpd，并需在配置目录 .env 中填写抓包鉴权参数。
 source=thirdparty
@@ -18,4 +18,4 @@ micro_app=true
 ctl_stop=true
 service_port=18123
 checkport=true
-changelog=2.0.4：网页节目单已播节目支持点击直接回看（内置 mpegts.js 播放 rtp2httpd HTTP-TS 回看流，需 rtp2httpd 配置 cors-allow-origin = *）；保留复制回看直链与「用播放器打开」兜底。
+changelog=2.0.5：rtp2httpd external-m3u 恢复推荐 LanReplay.m3u / SmartReplay.m3u / MineReplay.m3u（RTSP 主地址 + catchup-source + XMLTV），Smart.m3u / Mine.m3u / Ku9.m3u 列为可选；汇总此前功能：网页内直接回看（mpegts.js，需 cors-allow-origin = *）、/api/catchup 与复制回看直链、XMLTV 节目单卡片、设置页标签化与关于页面。
