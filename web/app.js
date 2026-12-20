@@ -133,6 +133,10 @@
   const SETTINGS_TABS = ['status', 'config', 'layout', 'about'];
   if (!SETTINGS_TABS.includes(state.settingsTab)) state.settingsTab = 'status';
 
+  // 网页内回看播放器（mpegts.js + MSE，播放 rtp2httpd 的 HTTP-TS 回看流）
+  let tsPlayer = null;
+  let tsPlaySeq = 0;
+
   const SCHEME_INFO = {
     default: { label: '默认', hint: '沿用现有台号 / 名称规则分组，旧清单与旧地址保持不变。' },
     smart: { label: '智能', hint: '按内容分类：4K 置顶，央视 / 卫视 / 河北 / 地方 / 影视 / 少儿 / 体育 等。' },
@@ -312,6 +316,39 @@
     toast(state.favorites.has(id) ? '已收藏' : '已取消收藏');
   }
 
+  function destroyTsPlayer() {
+    tsPlaySeq += 1;
+    if (tsPlayer) {
+      const player = tsPlayer;
+      tsPlayer = null;
+      try { player.pause(); } catch (e) { /* ignore */ }
+      try { player.unload(); } catch (e) { /* ignore */ }
+      try { player.detachMediaElement(); } catch (e) { /* ignore */ }
+      try { player.destroy(); } catch (e) { /* ignore */ }
+    }
+    const video = $('#playerVideo');
+    if (video) {
+      try { video.pause(); } catch (e) { /* ignore */ }
+      video.removeAttribute('src');
+      try { video.load(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function setPlayerModalMode(mode) {
+    const live = mode === 'live';
+    $('#playerFrameWrap').hidden = !live;
+    $('#playerVideoWrap').hidden = live;
+    $('#playerNewWindow').hidden = !live;
+    $('#playerFallback').hidden = live;
+    $('#playerHint').hidden = !live;
+    $('#playerStatus').hidden = live;
+    if (live) {
+      $('#playerStatus').textContent = '';
+    } else {
+      $('#playerFrame').src = 'about:blank';
+    }
+  }
+
   function playChannel(id) {
     const ch = state.channelMap.get(id);
     if (!ch) return;
@@ -320,6 +357,8 @@
       toast('未配置 BOFANG_SERVER，无法打开播放器');
       return;
     }
+    destroyTsPlayer();
+    setPlayerModalMode('live');
     rememberRecent(id);
     const url = `${player}#${ch.name}`;
     $('#playerTitle').textContent = `播放 · ${pad3(ch.num)} ${ch.name}`;
@@ -330,11 +369,81 @@
     document.body.style.overflow = 'hidden';
   }
 
+  async function playCatchup(id, start, end, info = {}) {
+    const ch = state.channelMap.get(id);
+    if (!ch) return;
+    if (!ch.has_catchup) {
+      toast('该频道不支持回看');
+      return;
+    }
+    const player = (currentSchemeData() || {}).player_url || '';
+    destroyTsPlayer();
+    const seq = tsPlaySeq;
+    setPlayerModalMode('catchup');
+    $('#playerTitle').textContent = `回看 · ${pad3(ch.num)} ${ch.name}${info.time ? ` (${info.time})` : ''}${info.title ? ` · ${info.title}` : ''}`;
+    const fallback = $('#playerFallback');
+    if (player) {
+      fallback.href = `${player}#${ch.name}`;
+      fallback.hidden = false;
+    } else {
+      fallback.hidden = true;
+    }
+    const status = $('#playerStatus');
+    status.hidden = false;
+    status.textContent = '正在获取回看地址…';
+    $('#playerModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+    rememberRecent(id);
+    try {
+      const data = await api(`/api/catchup?id=${encodeURIComponent(id)}&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+      if (seq !== tsPlaySeq) return;
+      const url = data.url || '';
+      if (!url) throw new Error('未获取到回看地址');
+      if (!window.mpegts) {
+        status.textContent = '播放组件未加载（web/mpegts.js），可使用「用播放器打开」回看。';
+        return;
+      }
+      if (!window.mpegts.isSupported()) {
+        status.textContent = '当前浏览器不支持 MSE 播放，请使用 Chrome / Edge / Safari，或点「用播放器打开」回看。';
+        return;
+      }
+      status.textContent = '回看加载中…（跨域被拦截时请确认 rtp2httpd 已配置 cors-allow-origin = *）';
+      const video = $('#playerVideo');
+      const ts = window.mpegts.createPlayer(
+        { type: 'mpegts', isLive: true, url },
+        { enableWorker: true, enableStashBuffer: false, stashInitialSize: 128, autoCleanupSourceBuffer: true },
+      );
+      tsPlayer = ts;
+      ts.attachMediaElement(video);
+      ts.on(window.mpegts.Events.ERROR, (_type, detail) => {
+        if (seq !== tsPlaySeq) return;
+        status.textContent = `回看播放失败（${detail || '未知错误'}）。请确认 rtp2httpd 已配置 cors-allow-origin = *，或点「用播放器打开」回看。`;
+      });
+      ts.on(window.mpegts.Events.LOADING_COMPLETE, () => {
+        if (seq !== tsPlaySeq) return;
+        status.textContent = '回看播放结束。';
+      });
+      ts.load();
+      try {
+        const p = ts.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => { status.textContent = '回看已就绪，请点击播放器上的播放按钮开始。'; });
+        }
+      } catch (e) { /* 自动播放被拦截时保留控件让用户点击 */ }
+    } catch (e) {
+      if (seq !== tsPlaySeq) return;
+      status.textContent = `无法开始回看：${e.message || e}。可使用「用播放器打开」。`;
+    }
+  }
+
   function closeModal(id) {
     const modal = document.getElementById(id);
     if (!modal) return;
     modal.hidden = true;
-    if (id === 'playerModal') $('#playerFrame').src = 'about:blank';
+    if (id === 'playerModal') {
+      destroyTsPlayer();
+      $('#playerFrame').src = 'about:blank';
+    }
     if (!$$('.modal').some((m) => !m.hidden)) document.body.style.overflow = '';
   }
 
@@ -382,13 +491,17 @@
     }
     $('#guideList').innerHTML = rows.map((p) => {
       const cls = p.live ? ' live' : (p.past ? ' past' : '');
+      const playable = !!(p.past && ch.has_catchup);
       const tags = [];
       if (p.live) tags.push('<span class="badge live">直播中</span>');
-      if (p.past && ch.has_catchup) {
-        tags.push('<span class="badge accent">可回看</span>');
-        tags.push(`<button type="button" class="btn small ghost guide-catchup-btn" data-catchup-id="${esc(ch.id)}" data-catchup-start="${p.s}" data-catchup-end="${p.e}" title="复制回看直链（rtp2httpd RTSP→HTTP），可粘贴到 VLC / FFmpeg 等支持 HTTP-TS 的播放器">复制回看</button>`);
+      if (playable) {
+        tags.push('<span class="badge accent">点击回看</span>');
+        tags.push(`<button type="button" class="btn small ghost guide-catchup-btn" data-catchup-copy="1" data-catchup-id="${esc(ch.id)}" data-catchup-start="${p.s}" data-catchup-end="${p.e}" title="复制回看直链（rtp2httpd RTSP→HTTP），可粘贴到 VLC / FFmpeg 等支持 HTTP-TS 的播放器">复制</button>`);
       }
-      return `<div class="guide-row${cls}">
+      const rowAttrs = playable
+        ? ` class="guide-row${cls} clickable" role="button" tabindex="0" title="点击在网页内回看：${esc(p.title)}" data-catchup-play="1" data-catchup-id="${esc(ch.id)}" data-catchup-start="${p.s}" data-catchup-end="${p.e}" data-catchup-title="${esc(p.title)}" data-catchup-time="${esc(p.start)}–${esc(p.end)}"`
+        : ` class="guide-row${cls}"`;
+      return `<div${rowAttrs}>
         <span class="guide-time">${esc(p.start)}–${esc(p.end)}</span>
         <span class="guide-title">${esc(p.title)}</span>
         <span class="guide-tags">${tags.join('')}</span>
@@ -1200,19 +1313,46 @@
     });
     $('#guidePlayBtn').addEventListener('click', () => { if (state.selected) playChannel(state.selected); });
     $('#guideList').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-catchup-id]');
-      if (!btn) return;
-      btn.disabled = true;
-      try {
-        const data = await api(`/api/catchup?id=${encodeURIComponent(btn.dataset.catchupId)}&start=${encodeURIComponent(btn.dataset.catchupStart)}&end=${encodeURIComponent(btn.dataset.catchupEnd)}`);
-        const url = data.url || '';
-        const ok = await copyText(url);
-        if (ok) toast('已复制回看地址');
-        else if (url) window.prompt('回看地址（请手动复制）', url);
-      } catch (err) {
-        toast(err.message || '获取回看地址失败');
-      } finally {
-        btn.disabled = false;
+      const copyBtn = e.target.closest('[data-catchup-copy]');
+      if (copyBtn) {
+        copyBtn.disabled = true;
+        try {
+          const data = await api(`/api/catchup?id=${encodeURIComponent(copyBtn.dataset.catchupId)}&start=${encodeURIComponent(copyBtn.dataset.catchupStart)}&end=${encodeURIComponent(copyBtn.dataset.catchupEnd)}`);
+          const url = data.url || '';
+          const ok = await copyText(url);
+          if (ok) toast('已复制回看地址');
+          else if (url) window.prompt('回看地址（请手动复制）', url);
+        } catch (err) {
+          toast(err.message || '获取回看地址失败');
+        } finally {
+          copyBtn.disabled = false;
+        }
+        return;
+      }
+      const row = e.target.closest('[data-catchup-play]');
+      if (row) {
+        playCatchup(row.dataset.catchupId, Number(row.dataset.catchupStart), Number(row.dataset.catchupEnd), {
+          title: row.dataset.catchupTitle || '',
+          time: row.dataset.catchupTime || '',
+        });
+      }
+    });
+    $('#guideList').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('[data-catchup-play]');
+      if (!row || e.target.closest('button')) return;
+      e.preventDefault();
+      playCatchup(row.dataset.catchupId, Number(row.dataset.catchupStart), Number(row.dataset.catchupEnd), {
+        title: row.dataset.catchupTitle || '',
+        time: row.dataset.catchupTime || '',
+      });
+    });
+    $('#playerVideo').addEventListener('playing', () => {
+      if (!$('#playerVideoWrap').hidden) $('#playerStatus').textContent = '回看播放中';
+    });
+    $('#playerVideo').addEventListener('pause', () => {
+      if (!$('#playerVideoWrap').hidden && $('#playerVideo').currentTime > 0 && !$('#playerVideo').ended) {
+        $('#playerStatus').textContent = '已暂停';
       }
     });
     $('#guidePrevDay').addEventListener('click', () => { state.guideDate = shiftDate(state.guideDate, -1); loadGuide(); });

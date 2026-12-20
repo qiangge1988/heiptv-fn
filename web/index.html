@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>HEIPTV · 河北联通 IPTV</title>
 <link rel="stylesheet" href="/ui/app.css">
+<script defer src="/ui/mpegts.js"></script>
 <script defer src="/ui/app.js"></script>
 </head>
 <body>
@@ -66,7 +67,7 @@
           <span class="muted small" id="guideTodayBadge"></span>
         </div>
         <div id="guideList" class="guide-list"><div class="empty">选择左侧频道查看节目单</div></div>
-        <p class="hint">直播与回看由 rtp2httpd 提供：点“播放”打开播放器，在播放器的“节目单”里点已播节目回看（rtp2httpd 的 external-m3u 需指向 Smart.m3u / Ku9.m3u）；也可点已播节目旁的“复制回看”获取回看直链。</p>
+        <p class="hint">直播由 rtp2httpd 播放器提供；已播节目可点击直接在网页内回看（需 rtp2httpd 配置 <code>cors-allow-origin</code>），也可点「复制」获取回看直链或点「播放」打开播放器节目单回看。</p>
       </aside>
     </div>
   </section>
@@ -220,26 +221,31 @@
             <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/sources.html" target="_blank" rel="noopener">/sources.html</a>、<a href="/playlists.html" target="_blank" rel="noopener">/playlists.html</a> 仍可访问。</p>
           </div>
         </div>
-        <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>。</p>
+        <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>；网页内回看播放器使用 <a href="https://github.com/xqq/mpegts.js" target="_blank" rel="noopener">mpegts.js</a>（Apache-2.0）。</p>
       </section>
     </div>
   </section>
 </main>
 
-<!-- 播放器弹窗 -->
+<!-- 播放器弹窗（直播 = rtp2httpd iframe；回看 = mpegts.js + video） -->
 <div class="modal" id="playerModal" hidden>
   <div class="modal-card player-card" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
     <div class="modal-head">
       <h3 id="playerTitle">播放</h3>
       <div class="inline">
+        <a class="btn small" id="playerFallback" href="#" target="_blank" rel="noopener" hidden>用播放器打开</a>
         <a class="btn small" id="playerNewWindow" href="#" target="_blank" rel="noopener">新窗口打开</a>
         <button type="button" class="btn small ghost" data-close="playerModal">关闭</button>
       </div>
     </div>
-    <div class="player-frame-wrap">
+    <div class="player-frame-wrap" id="playerFrameWrap">
       <iframe id="playerFrame" title="rtp2httpd 播放器" allow="autoplay; fullscreen" allowfullscreen></iframe>
     </div>
-    <p class="hint">若画面被浏览器或 rtp2httpd 的 X-Frame-Options 拦截，请点击“新窗口打开”。</p>
+    <div class="player-frame-wrap" id="playerVideoWrap" hidden>
+      <video id="playerVideo" controls playsinline aria-label="回看播放器"></video>
+    </div>
+    <p class="hint" id="playerHint">若画面被浏览器或 rtp2httpd 的 X-Frame-Options 拦截，请点击“新窗口打开”。</p>
+    <p class="hint" id="playerStatus" role="status" hidden></p>
   </div>
 </div>
 

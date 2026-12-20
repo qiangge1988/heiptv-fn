@@ -26,7 +26,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.3.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.4.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -78,6 +78,8 @@ rtp2httpd 仍需要部署在同一局域网内的设备上（NAS 或其他小主
 # 浏览器播放器频道来源：用带 catchup-source 的清单，内置播放器才有节目单和点击回看
 external-m3u = http://NAS-IP:18123/Smart.m3u
 external-m3u-update-interval = 3600
+# 允许本应用页面（http://NAS-IP:18123）跨域读取回看流（网页内直接回看需要）
+cors-allow-origin = *
 ```
 
 `external-m3u` 建议指向下面三份「直播 + catchup-source」清单之一（按分组方案选择）：
@@ -91,12 +93,13 @@ external-m3u-update-interval = 3600
 - 这三份清单同时带有 `catchup-source="rtsp://...?playseek=..."` 与 `x-tvg-url=PL.xml.gz`；rtp2httpd 会把它转换成自己的时移服务与节目单，内置播放器 `/player` 的「节目单」里点已播节目即可回看
 - 不要再用 `iptv.m3u` 作为浏览器播放器的频道来源：它是原始组播源（`rtp://`），没有 `catchup-source`，播放器里没有回看入口
 - 如果播放设备需要纯 RTSP 主地址的回看清单，也可用 `LanReplay.m3u` / `SmartReplay.m3u` / `MineReplay.m3u`（RTSP 主地址 + catchup-source）
-- 修改 `external-m3u` 后，等 `external-m3u-update-interval` 到期或重启 rtp2httpd 生效（内置播放器会刷新 `/playlist.m3u`）
+- 修改 `external-m3u` / `cors-allow-origin` 后，等 `external-m3u-update-interval` 到期或重启 rtp2httpd 生效（内置播放器会刷新 `/playlist.m3u`）
 
 - 直播与回看由 rtp2httpd 负责，本应用只提供地址；`BOFANG_SERVER` 和 `LIVE_PORT` 必须从 NAS 可达
 - 网页观看页的“播放”打开的是 rtp2httpd 的 `/player#频道名` 弹窗（iframe）；被 `X-Frame-Options` 或外网 HTTPS 拦截时使用弹窗右上角“新窗口打开”
-- 进入播放器后切到「节目单」标签，点已播节目即可回看；网页节目单里的已播节目标记“可回看”，并可用「复制回看」按钮复制回看直链（`/api/catchup` 返回的 rtp2httpd RTSP→HTTP 地址，供 VLC / FFmpeg 等支持 HTTP-TS 的工具使用）
-- 浏览器无法直接播放 `rtp://` 组播 / `rtsp://` 回看，因此不使用 jsydiptv 的 hls.js + `/stream` 代理方案
+- 网页节目单里的已播节目点击后**直接在网页内回看**：前端用本地打包的 `web/mpegts.js`（MSE）播放 `/api/catchup` 拼出的 rtp2httpd HTTP-TS 回看流；需要 rtp2httpd 配置 `cors-allow-origin = *`（或允许 `http://NAS-IP:18123`），浏览器不支持 H.265 / AC-3 时请用「用播放器打开」兜底
+- 已播节目旁的「复制」可复制回看直链（`/api/catchup` 返回的 rtp2httpd RTSP→HTTP 地址），供 VLC / FFmpeg 等支持 HTTP-TS 的工具使用
+- 直播仍不在网页内直接播（`rtp://` 组播 / `rtsp://` 回看依赖 rtp2httpd），也不使用 jsydiptv 的 `/stream` 代理方案
 
 ### 5. 应用数据目录与日志
 
@@ -123,6 +126,7 @@ external-m3u-update-interval = 3600
 | 旧产物 | `LanLive.m3u`、`LanReplay.m3u`、`Replay.m3u`、`NetLive.m3u`、`NetReplay.m3u`、`iptv.m3u` 全部保留 |
 
 - 通用 / 酷9 / FongMi / APTV / DIYP 占位符：`${(b)yyyyMMddHHmmss}` 与 `${(e)yyyyMMddHHmmss}`
+- 网页内回看播放器使用随包分发的 `web/mpegts.js`（mpegts.js 1.8.0，Apache-2.0，许可文件 `web/mpegts.LICENSE.txt`）
 - Kodi 专用 `${start:YmdHMS}` 清单为阶段 2b，待实机验证 rtp2httpd/RTSP 回看兼容后再补
 - 外网版本 `NetLive.m3u` / `NetReplay.m3u` 仍只输出默认分组
 - 订阅地址示例：`http://NAS-IP:18123/Smart.m3u`、`http://NAS-IP:18123/fongmi.json`、`http://NAS-IP:18123/PL.xml.gz`
@@ -133,7 +137,7 @@ external-m3u-update-interval = 3600
 
 - 三套分组方案切换（默认 / 智能 / 自定义）、搜索、筛选（全部 / 收藏 / 最近 / 可回看 / 4K）
 - 频道卡片：Logo、台号、当前与下一节目、4K / 回看 / FCC 标记
-- 右侧节目单：按日期查看，标注直播中与可回看；已播节目可点「复制回看」获取回看直链（`/api/catchup`）
+- 右侧节目单：按日期查看，标注直播中与可回看；点击已播节目直接在网页内回看（mpegts.js 播放 `/api/catchup` 直链，需 rtp2httpd 配置 `cors-allow-origin = *`），也可点「复制」获取回看直链或点「播放」打开 rtp2httpd 播放器
 - 收藏与最近观看保存在浏览器 `localStorage`
 
 ### 订阅（`/#subscriptions`）
@@ -243,7 +247,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.3, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.4, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -258,19 +262,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.3`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.4`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.3）
-git add fpk/manifest && git commit -m "chore: release 2.0.3" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.4）
+git add fpk/manifest && git commit -m "chore: release 2.0.4" && git push
 # 2. 打同名标签并推送
-git tag v2.0.3
-git push origin v2.0.3
+git tag v2.0.4
+git push origin v2.0.4
 ```
 
-如果标签打错提交：`git tag -f v2.0.3 && git push -f origin v2.0.3`。
+如果标签打错提交：`git tag -f v2.0.4 && git push -f origin v2.0.4`。
 
 ## 目录结构
 
@@ -325,7 +329,7 @@ python3 -m unittest discover -s tests -v
 - **保存参数 403**：已设置过 `ADMIN_TOKEN` 时，需先在「任务状态」填写当前令牌；首次未设置令牌时，在下方“管理令牌”配置项填写后保存即可
 - **改了 `UPDATE_TIMES` 没立刻跑**：调度按分钟匹配，保存后下一轮循环（≤10 秒）读取新时间；可点「立即刷新」马上抓取
 - **新订阅或自定义分组未生效**：播放器有订阅缓存，手动刷新订阅；rtp2httpd 的 `external-m3u-update-interval` 控制刷新周期
-- **rtp2httpd 回看**：`external-m3u` 指向 `Smart.m3u` / `Mine.m3u` / `Ku9.m3u`（带 `catchup-source` 与 XMLTV）后，在内置播放器的「节目单」里点已播节目回看；仍指向 `iptv.m3u` 时没有回看入口。网页节目单可点「复制回看」获取回看直链，网页内不会直接起播
+- **rtp2httpd 回看**：`external-m3u` 指向 `Smart.m3u` / `Mine.m3u` / `Ku9.m3u`（带 `catchup-source` 与 XMLTV）后，在内置播放器的「节目单」里点已播节目回看；仍指向 `iptv.m3u` 时没有回看入口。网页节目单点击已播节目会直接调用 mpegts.js 播放 `/api/catchup` 直链（需 rtp2httpd 配置 `cors-allow-origin = *`），跨域失败或浏览器不支持编码时用「用播放器打开」兜底
 - **网页播放弹窗空白 / 被拦截**：使用弹窗右上角“新窗口打开”；确认 `BOFANG_SERVER` 可达
 - **FPK 中的 `.env` 在哪**：应用配置目录（fnOS 注入的 `TRIM_PKGETC`）下的 `.env`，安装时自动生成模板；页面参数设置也会写这里
 - **日志里出现 `ADMIN_TOKEN` 未设置**：正常提示；首次在页面保存参数并填写管理令牌后自动消失
