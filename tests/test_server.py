@@ -143,6 +143,42 @@ class ServerApiTest(unittest.TestCase):
         self.assertEqual(data['config']['USER_ID'], '未设置')
         self.assertEqual(data['config']['ADMIN_TOKEN'], '已设置')
 
+    def test_ui_password_gate(self):
+        key = 'WEB_PASSWORD'
+        old = os.environ.get(key)
+        os.environ[key] = 'secret-pass-123'
+        try:
+            code, data = self.get_json('/api/status')
+            self.assertEqual(code, 401)
+            self.assertTrue(data.get('login_required'))
+            # 给播放器 / 外部客户端用的订阅与节目单文件不拦截
+            code, _headers, _body = self.request('/Smart.m3u')
+            self.assertEqual(code, 200)
+            code, _headers, body = self.request('/login')
+            self.assertEqual(code, 200)
+            self.assertIn('访问验证', body.decode('utf-8'))
+            code, _headers, _body = self.request('/api/login', method='POST', body={'password': 'wrong'})
+            self.assertEqual(code, 401)
+            code, headers, body = self.request(
+                '/api/login', method='POST', body={'password': 'secret-pass-123', 'next': '/#settings'})
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body)['next'], '/#settings')
+            set_cookie = headers.get('Set-Cookie', '')
+            self.assertIn('heiptv_ui_session=', set_cookie)
+            cookie = set_cookie.split(';', 1)[0]
+            code, data = self.get_json('/api/status', headers={'Cookie': cookie})
+            self.assertEqual(code, 200)
+            self.assertTrue(data.get('ui_password_set'))
+            code, headers, _body = self.request(
+                '/api/logout', method='POST', body={}, headers={'Cookie': cookie})
+            self.assertEqual(code, 200)
+            self.assertIn('Max-Age=0', headers.get('Set-Cookie', ''))
+        finally:
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
+
     def test_channels_api(self):
         code, data = self.get_json('/api/channels?scheme=smart')
         self.assertEqual(code, 200)

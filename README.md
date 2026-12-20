@@ -19,6 +19,7 @@
 - **新版 Web 界面**：观看、订阅、设置（状态与日志、参数设置、自定义分组编辑器、关于）
 - **页面直接改参数**：在「设置 → 参数设置」修改 `LAN_SERVER`、`BOFANG_SERVER`、鉴权参数、`ADMIN_TOKEN`、自动更新时间等，保存写入配置目录的 `.env` 并立即生效
 - **抓包 txt 提取参数**：在「设置 → 参数设置」上传抓包 txt，点「解析」预览提取到的鉴权参数，确认后写入 `.env` 或放弃
+- **界面访问密码**：在「设置 → 参数设置」设置 `WEB_PASSWORD` 后，打开网页界面需要先输入密码（登录 Cookie 30 天有效，顶栏可「退出」）；M3U / EPG / 台标等给播放器用的静态文件不拦截
 - **定时更新**：按 `UPDATE_TIMES` 自动抓取频道 / 节目单（默认每天 01:00、13:00），Logo 在每次更新后 1 分钟下载
 - **可靠发布**：快照与渲染分离；暂存 → 校验 → 备份 → 原子替换；节目单异常减少时中止并保留旧文件
 - **GitHub Actions**：推送 / PR 自动测试并构建 FPK；推送 `v*` 标签自动创建 Release
@@ -27,7 +28,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.6.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.7.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -60,6 +61,7 @@ bash tools/build_fpk.sh
 | `RTSP_SERVER_IP` | 抓包得到的 RTSP 服务器 IP（替换 RTSP 地址里的服务器） |
 | `IPTV_SERVER` 及 `USER_ID`、`AUTHENTICATOR`、`USER_TOKEN`、`STB_ID`、`MAC`、`STB_VERSION`、`AREA_ID`、`USER_TOKEN_SERVICE`、`TEMP_KEY`、`STB_ID_SHORT` | Wireshark 抓包得到的河北联通鉴权参数（见[抓包获取鉴权参数](#抓包获取鉴权参数wireshark)） |
 | `ADMIN_TOKEN` | 管理令牌；**首次保存必须填写**，保存后自动作为当前页面会话令牌 |
+| `WEB_PASSWORD` | 界面访问密码，可选；设置后打开网页界面需先输入密码，留空则不启用 |
 | `UPDATE_TIMES` | 自动更新时间，多个用英文逗号分隔，默认 `01:00,13:00`；Logo 在每个时间后 1 分钟执行 |
 
 保存后再点状态卡片里的 **「立即刷新」**，等待后台抓取完成（页面会自动轮询状态），然后去「观看」「订阅」页面使用。
@@ -178,6 +180,7 @@ cors-allow-origin = *
   - **任务状态**：频道数、节目数、最近更新、最近校验、磁盘剩余、调度状态；“立即刷新”
   - **管理令牌**：只保存在当前浏览器会话（`sessionStorage`）；刷新、日志、分组保存需要
   - **最近日志**：读取四个日志尾部并脱敏
+- **界面访问密码**：设置了 `WEB_PASSWORD` 后，未登录访问界面会跳转到 `/login`；登录成功后顶栏出现「退出」按钮
 - **参数设置**：默认显示只读摘要（敏感项只显示已设置 / 未设置），点「修改」才展开表单，可直接修改 `.env` 并热生效（见下方）；「取消」放弃未保存的修改；下方「从抓包 txt 提取参数」可上传 txt → 解析 → 写入 `.env` 或放弃
 - **自定义分组**：自定义分组编辑器（见下一节）
 - **关于**：应用版本、服务地址、播放器地址、项目致谢与旧页面入口
@@ -187,7 +190,8 @@ cors-allow-origin = *
 
 无需 SSH，在「设置 → 参数设置」保存即可写入配置目录的 `.env`（保留注释与其他键，原子写回），并立即更新当前进程环境、抓取子进程与订阅地址，**无需重启**。
 
-- 可修改：`LAN_SERVER`、`BOFANG_SERVER`、`NET_SERVER`、`LIVE_PORT`、`REPLAY_PORT`、`RTSP_SERVER_IP`、`FCC_ENABLED`、`UPDATE_TIMES`、河北联通鉴权参数、`ADMIN_TOKEN`
+- 可修改：`LAN_SERVER`、`BOFANG_SERVER`、`NET_SERVER`、`LIVE_PORT`、`REPLAY_PORT`、`RTSP_SERVER_IP`、`FCC_ENABLED`、`UPDATE_TIMES`、河北联通鉴权参数、`ADMIN_TOKEN`、`WEB_PASSWORD`
+- 界面访问密码：设置后访问 `/`、`/ui/*`、`/api/*` 与旧 HTML 页面需要先登录（`/login` 页输入密码，Cookie 30 天有效）；`*.m3u`、`PL.xml(.gz)`、`/epg/*`、台标图片等外部播放器使用的静态文件不拦截；清除密码请编辑 `.env` 中的 `WEB_PASSWORD=` 后重启应用
 - 敏感项只显示“已设置 / 未设置”，提交后不回显；留空表示保持原值
 - 未设置 `ADMIN_TOKEN` 时，首次保存必须在“管理令牌”一项填写（否则拒绝写入）；保存后页面自动把它作为当前会话令牌
 - 如果已有 `ADMIN_TOKEN`，先在“任务状态”里填写当前令牌再保存
@@ -244,11 +248,13 @@ cors-allow-origin = *
 
 ## API（`server.py`，同源 `/api/`）
 
-写操作需要请求头 `X-Admin-Token: <ADMIN_TOKEN>` 或 `Authorization: Bearer <ADMIN_TOKEN>`。
+写操作需要请求头 `X-Admin-Token: <ADMIN_TOKEN>` 或 `Authorization: Bearer <ADMIN_TOKEN>`。设置 `WEB_PASSWORD` 后，除 `/api/login`、`/api/logout` 外所有 `/api/*` 还需要已登录的界面会话 Cookie。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
-| GET | `/api/status` | 无 | 任务状态、更新时间、文件列表、渲染校验结果、调度时间 |
+| POST | `/api/login` | 无（提交界面访问密码） | 校验 `WEB_PASSWORD` 并设置 HttpOnly 会话 Cookie（30 天） |
+| POST | `/api/logout` | 无 | 清除界面登录 Cookie |
+| GET | `/api/status` | 无 | 任务状态、更新时间、文件列表、渲染校验结果、调度时间（含 `ui_password_set`） |
 | GET | `/api/config` | 无 | 当前配置（敏感项打码）、可编辑字段、非敏感值与敏感项是否已设置 |
 | POST | `/api/config` | 需要；首次无令牌时可同时提交 `ADMIN_TOKEN` | 校验并写入 `.env`，立即热生效 |
 | GET | `/api/logs?lines=200` | 需要 | 四个日志尾部（脱敏） |
@@ -274,7 +280,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.6, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.7, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -289,19 +295,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.6`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.7`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.6）
-git add fpk/manifest && git commit -m "chore: release 2.0.6" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.7）
+git add fpk/manifest && git commit -m "chore: release 2.0.7" && git push
 # 2. 打同名标签并推送
-git tag v2.0.6
-git push origin v2.0.6
+git tag v2.0.7
+git push origin v2.0.7
 ```
 
-如果标签打错提交：`git tag -f v2.0.6 && git push -f origin v2.0.6`。
+如果标签打错提交：`git tag -f v2.0.7 && git push -f origin v2.0.7`。
 
 ## 目录结构
 
@@ -348,7 +354,7 @@ output/
 python3 -m unittest discover -s tests -v
 ```
 
-覆盖：分组与 layout 校验、快照构建、订阅产物与发布备份、校验失败保留旧文件、HTTP API / 静态服务、回看直链 `/api/catchup`、抓包 txt 提取 `/api/auth-extract`、参数设置热生效与首次令牌初始化、定时时间配置。构建 FPK 时还会额外做 Python / JavaScript 语法检查和必需文件预检。
+覆盖：分组与 layout 校验、快照构建、订阅产物与发布备份、校验失败保留旧文件、HTTP API / 静态服务、回看直链 `/api/catchup`、抓包 txt 提取 `/api/auth-extract`、界面访问密码登录 / 退出、参数设置热生效与首次令牌初始化、定时时间配置。构建 FPK 时还会额外做 Python / JavaScript 语法检查和必需文件预检。
 
 ## 常见问题
 

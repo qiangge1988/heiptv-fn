@@ -1,5 +1,5 @@
 appname=heiptv
-version=2.0.6
+version=2.0.7
 display_name=HEIPTV
 desc=河北联通 IPTV 直播源 / 回看 / 节目单自动更新。定时从河北联通 EPG 接口拉取频道表与节目单，生成 M3U、FongMi / TVBox 订阅与 XMLTV 节目单，内置观看、订阅和自定义分组页面。播放依赖局域网内的 rtp2httpd，并需在配置目录 .env 中填写抓包鉴权参数。
 source=thirdparty
@@ -18,4 +18,4 @@ micro_app=true
 ctl_stop=true
 service_port=18123
 checkport=true
-changelog=2.0.6：设置页「参数设置」新增从抓包 txt 提取鉴权参数（上传 txt → 解析预览 → 写入 .env 或放弃，POST /api/auth-extract）；修正 extract_auth.py 对带引号 UserToken / stbid 与带点号 STBVersion 的匹配；README 增加 Wireshark 抓包方法章节。
+changelog=2.0.7：新增界面访问密码 WEB_PASSWORD（可选，设置后访问网页界面需在 /login 输入密码，30 天 HttpOnly Cookie，顶栏可退出；M3U / EPG / 台标等播放器静态文件不拦截）；新增 POST /api/login、POST /api/logout，/api/status 增加 ui_password_set。

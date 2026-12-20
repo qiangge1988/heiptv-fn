@@ -73,7 +73,7 @@
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts.token) {
       if (!state.token) {
-        const err = new Error('请先在“任务状态”里填写管理令牌');
+        const err = new Error('请先在“状态与日志”里填写管理令牌');
         err.status = 403;
         throw err;
       }
@@ -87,6 +87,13 @@
     });
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
+    if (res.status === 401 && data && data.login_required) {
+      const here = `${location.pathname}${location.search}${location.hash}`;
+      location.href = `/login?next=${encodeURIComponent(here)}`;
+      const err = new Error('需要登录');
+      err.status = 401;
+      throw err;
+    }
     if (!res.ok || (data && data.ok === false)) {
       const err = new Error((data && (data.error || data.msg)) || `请求失败（${res.status}）`);
       err.status = res.status;
@@ -153,6 +160,7 @@
     try {
       const s = await api('/api/status');
       state.status = s;
+      $('#logoutBtn').hidden = !s.ui_password_set;
       if (s.snapshot_ready === false) {
         dot.className = 'dot warn';
         text.textContent = '尚未生成频道数据';
@@ -635,6 +643,7 @@
     const dot = $('#statusDot');
     const text = $('#statusText');
     if (!s) return;
+    $('#logoutBtn').hidden = !s.ui_password_set;
     if (s.snapshot_ready === false) {
       dot.className = 'dot warn';
       text.textContent = '尚未生成频道数据';
@@ -1367,6 +1376,10 @@
 
     // 顶栏
     $('.brand').addEventListener('click', () => { location.hash = '#watch'; });
+    $('#logoutBtn').addEventListener('click', async () => {
+      try { await api('/api/logout', { method: 'POST', body: {} }); } catch (e) { /* ignore */ }
+      location.href = '/login';
+    });
 
     // 观看页
     $('#schemeTabs').addEventListener('click', (e) => {

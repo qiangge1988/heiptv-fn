@@ -14,6 +14,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import hmac
 import json
 import logging
@@ -28,7 +29,7 @@ import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlparse, urlsplit
 
 from dotenv import load_dotenv
 
@@ -47,6 +48,123 @@ def admin_token():
     """运行时读取管理令牌（页面保存 ADMIN_TOKEN 后立即生效）。"""
     return (os.getenv('ADMIN_TOKEN') or '').strip()
 
+
+def web_password():
+    """界面访问密码：为空表示不启用网页登录（读取 .env 注入的 WEB_PASSWORD）。"""
+    return (os.getenv('WEB_PASSWORD') or '').strip()
+
+
+UI_COOKIE_NAME = 'heiptv_ui_session'
+UI_COOKIE_MAX_AGE = 30 * 86400
+
+
+def ui_session_token():
+    pwd = web_password()
+    return hmac.new(pwd.encode('utf-8'), b'heiptv-ui-session-v1', hashlib.sha256).hexdigest()
+
+
+def ui_auth_required(path):
+    """设置 WEB_PASSWORD 后需要登录才能访问的界面 / API 路径。"""
+    if not web_password():
+        return False
+    if path in ('/login', '/api/login', '/api/logout'):
+        return False
+    if path in ('/', '/index.html', '/ui', '/ui/'):
+        return True
+    if path.startswith('/ui/') or path.startswith('/api/'):
+        return True
+    if path.endswith('.html'):
+        return True
+    if path in ('/channels', '/channels/', '/logo', '/logo/'):
+        return True
+    return False
+
+
+def safe_next_path(value):
+    value = (value or '').strip()
+    if not value.startswith('/') or value.startswith('//') or value.startswith('/login'):
+        return '/'
+    if not re.fullmatch(r'/[A-Za-z0-9_./?=&%#\-]*', value):
+        return '/'
+    return value
+
+
+LOGIN_PAGE_HTML = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>HEIPTV · 访问验证</title>
+<style>
+:root { color-scheme: light dark; --bg:#f3efe6; --panel:#fffdf8; --text:#1e1b17; --muted:#6e675a; --line:#e3dac8; --accent:#0f6b5d; --accent-strong:#0a4d43; --danger:#b3261e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#121316; --panel:#1b1d21; --text:#f1eee6; --muted:#a7a196; --line:#2f3239; --accent:#58c7b3; --accent-strong:#7ad9c8; --danger:#ff8a80; }
+}
+* { box-sizing: border-box; }
+body { margin:0; min-height:100vh; display:grid; place-items:center; padding:20px; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+.card { width:min(380px,100%); background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px 24px 20px; box-shadow:0 18px 50px rgba(44,33,14,.12); }
+.mark { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; font-weight:800; font-size:1.25rem; color:#fff; background:linear-gradient(135deg,var(--accent),var(--accent-strong)); margin-bottom:12px; }
+h1 { margin:0; font-size:1.35rem; letter-spacing:.04em; }
+.sub { margin:6px 0 18px; color:var(--muted); font-size:.9rem; }
+input { width:100%; font:inherit; font-size:.95rem; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--text); }
+input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+button { width:100%; margin-top:12px; font:inherit; font-weight:700; font-size:.95rem; padding:10px 12px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+button:hover { background:var(--accent-strong); }
+button:disabled { opacity:.55; cursor:not-allowed; }
+.msg { min-height:1.2em; margin:10px 0 0; color:var(--danger); font-size:.85rem; }
+.hint { margin:14px 0 0; color:var(--muted); font-size:.78rem; line-height:1.5; }
+code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="mark" aria-hidden="true">H</div>
+  <h1>HEIPTV</h1>
+  <p class="sub">请输入界面访问密码</p>
+  <form id="loginForm">
+    <input id="loginPassword" type="password" autocomplete="current-password" placeholder="访问密码" required autofocus aria-label="访问密码">
+    <button type="submit" id="loginBtn">进入</button>
+    <p class="msg" id="loginMsg" role="status"></p>
+  </form>
+  <p class="hint">忘记密码？可在应用配置目录的 <code>.env</code> 中修改 <code>WEB_PASSWORD</code> 后重启应用。</p>
+</main>
+<script>
+(() => {
+  const next = __NEXT__;
+  const form = document.getElementById('loginForm');
+  const pw = document.getElementById('loginPassword');
+  const msg = document.getElementById('loginMsg');
+  const btn = document.getElementById('loginBtn');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    msg.textContent = '验证中…';
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pw.value, next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        window.location.href = data.next || next || '/';
+        return;
+      }
+      msg.textContent = data.error || '密码错误';
+      pw.select();
+    } catch (err) {
+      msg.textContent = '请求失败，请重试';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
+"""
+
 # 旧产物 + 新产物中需要展示大小的文件
 STATUS_FILES = (
     'LanLive.m3u', 'LanReplay.m3u', 'Replay.m3u', 'Ku9.m3u',
@@ -61,13 +179,13 @@ CONFIG_KEYS = [
     'IPTV_SERVER', 'RTSP_SERVER_IP', 'USER_ID',
     'LAN_SERVER', 'BOFANG_SERVER', 'NET_SERVER',
     'WEB_PORT', 'LIVE_PORT', 'REPLAY_PORT', 'FCC_ENABLED',
-    'WEB_PATH', 'LOGO_PATH',
+    'WEB_PATH', 'LOGO_PATH', 'WEB_PASSWORD',
 ]
 
 SECRET_KEYS = {
     'USER_ID', 'AUTHENTICATOR', 'USER_TOKEN', 'STB_ID', 'MAC',
     'STB_VERSION', 'AREA_ID', 'USER_TOKEN_SERVICE', 'TEMP_KEY',
-    'STB_ID_SHORT', 'ADMIN_TOKEN',
+    'STB_ID_SHORT', 'ADMIN_TOKEN', 'WEB_PASSWORD',
 }
 
 # 页面上可直接修改的参数（写入 .env，保存后立即生效；WEB_PORT / 路径等系统项不在此列）
@@ -90,6 +208,8 @@ CONFIG_FIELDS = [
      'hint': '每天执行时间，多个用英文逗号分隔，如 01:00,13:00；Logo 在每次后 1 分钟下载'},
     {'group': '管理', 'key': 'ADMIN_TOKEN', 'label': '管理令牌 ADMIN_TOKEN', 'secret': True,
      'hint': '刷新、日志、分组保存需要；留空保持不变；首次保存请填写'},
+    {'group': '管理', 'key': 'WEB_PASSWORD', 'label': '界面访问密码 WEB_PASSWORD', 'secret': True,
+     'hint': '设置后访问网页界面需要输入此密码（不能含空白、引号、#、反斜杠）；留空保持不变；清除请编辑 .env 的 WEB_PASSWORD='},
     {'group': '河北联通鉴权', 'key': 'IPTV_SERVER', 'label': 'IPTV_SERVER',
      'hint': '抓包得到的 IPTV 服务器地址，例如 http://10.x.x.x:8080'},
     {'group': '河北联通鉴权', 'key': 'USER_ID', 'label': 'USER_ID', 'secret': True},
@@ -404,6 +524,7 @@ def read_status():
 
     options = subscriptions.options_from_env()
     status['version'] = app_version()
+    status['ui_password_set'] = bool(web_password())
     status['running'] = {'iptv': task_running('iptv'), 'logo': task_running('logo')}
     status['refresh_in_progress'] = REFRESH_LOCK.locked()
     status['admin_token_set'] = bool(admin_token())
@@ -1147,6 +1268,59 @@ class Handler(BaseHTTPRequestHandler):
             return True, ''
         return False, '管理令牌错误'
 
+    # ---- 界面访问密码（设置 WEB_PASSWORD 后启用）
+    def _ui_cookie_header(self, value, max_age=UI_COOKIE_MAX_AGE):
+        return '%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d' % (UI_COOKIE_NAME, value, int(max_age))
+
+    def _ui_authed(self):
+        if not web_password():
+            return True
+        cookie = self.headers.get('Cookie', '')
+        match = re.search(r'(?:^|;\s*)%s=([^;]+)' % re.escape(UI_COOKIE_NAME), cookie)
+        if not match:
+            return False
+        return hmac.compare_digest(match.group(1), ui_session_token())
+
+    def _redirect(self, location):
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+
+    def _serve_login_page(self, query):
+        nxt = safe_next_path((query.get('next') or ['/'])[0])
+        if not web_password() or self._ui_authed():
+            self._redirect(nxt)
+            return
+        body = LOGIN_PAGE_HTML.replace('__NEXT__', json.dumps(nxt)).encode('utf-8')
+        self._send_bytes(200, body, 'text/html; charset=utf-8', cache='no-store')
+
+    def _post_login(self):
+        doc, err = self._read_json_body(max_bytes=16384)
+        if err:
+            self._json(400, {'ok': False, 'error': err})
+            return
+        password = doc.get('password') if isinstance(doc, dict) else ''
+        nxt = safe_next_path((doc.get('next') if isinstance(doc, dict) else '') or '/')
+        current = web_password()
+        if current and not (isinstance(password, str) and hmac.compare_digest(password.strip(), current)):
+            self._json(401, {'ok': False, 'error': '密码错误'})
+            return
+        headers = {}
+        if current:
+            headers['Set-Cookie'] = self._ui_cookie_header(ui_session_token())
+        self._json(200, {'ok': True, 'next': nxt}, headers=headers)
+
+    def _post_logout(self):
+        try:
+            length = int(self.headers.get('Content-Length', '0') or '0')
+            if 0 < length <= 4096:
+                self.rfile.read(length)
+        except (TypeError, ValueError, OSError):
+            pass
+        self._json(200, {'ok': True}, headers={'Set-Cookie': self._ui_cookie_header('', 0)})
+
     def _read_json_body(self, max_bytes=None):
         try:
             length = int(self.headers.get('Content-Length', '0') or '0')
@@ -1193,7 +1367,11 @@ class Handler(BaseHTTPRequestHandler):
                    'env_file': env_path, 'admin_token_set': bool(admin_token()),
                    'config': read_config()}
         payload.update(config_form_payload())
-        self._json(200, payload)
+        headers = {}
+        if clean.get('WEB_PASSWORD'):
+            # 首次设置或修改界面密码后，当前浏览器保持登录状态
+            headers['Set-Cookie'] = self._ui_cookie_header(ui_session_token())
+        self._json(200, payload, headers=headers)
 
     # ---- 分发
     def do_GET(self):
@@ -1221,6 +1399,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = parse_qs(parsed.query, keep_blank_values=True)
+
+        if path == '/login':
+            self._serve_login_page(query)
+            return
+        if ui_auth_required(path) and not self._ui_authed():
+            if path.startswith('/api/'):
+                self._json(401, {'ok': False, 'login_required': True, 'error': '需要登录'}, head=head)
+            else:
+                self._redirect('/login?next=' + quote(safe_next_path(self.path), safe='/'))
+            return
 
         if path.startswith('/api/'):
             self._handle_api_get(path, query, head)
@@ -1347,6 +1535,15 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = parse_qs(parsed.query, keep_blank_values=True)
+        if path == '/api/login':
+            self._post_login()
+            return
+        if path == '/api/logout':
+            self._post_logout()
+            return
+        if ui_auth_required(path) and not self._ui_authed():
+            self._json(401, {'ok': False, 'login_required': True, 'error': '需要登录'})
+            return
         if path not in ('/api/refresh', '/api/layout', '/api/config', '/api/auth-extract'):
             self._json(404, {'ok': False, 'error': '接口不存在'})
             return
