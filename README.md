@@ -28,7 +28,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.7.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.8.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -191,7 +191,7 @@ cors-allow-origin = *
 无需 SSH，在「设置 → 参数设置」保存即可写入配置目录的 `.env`（保留注释与其他键，原子写回），并立即更新当前进程环境、抓取子进程与订阅地址，**无需重启**。
 
 - 可修改：`LAN_SERVER`、`BOFANG_SERVER`、`NET_SERVER`、`LIVE_PORT`、`REPLAY_PORT`、`RTSP_SERVER_IP`、`FCC_ENABLED`、`UPDATE_TIMES`、河北联通鉴权参数、`ADMIN_TOKEN`、`WEB_PASSWORD`
-- 界面访问密码：设置后访问 `/`、`/ui/*`、`/api/*` 与旧 HTML 页面需要先登录（`/login` 页输入密码，Cookie 30 天有效）；`*.m3u`、`PL.xml(.gz)`、`/epg/*`、台标图片等外部播放器使用的静态文件不拦截；清除密码请编辑 `.env` 中的 `WEB_PASSWORD=` 后重启应用
+- 界面访问密码：设置后访问 `/`、`/api/*` 与旧 HTML 页面需要先登录（`/login` 页输入密码，Cookie 30 天有效）；同时返回登录令牌存于浏览器 `localStorage`，接口用 `X-UI-Token` 请求头校验，兼容 fnOS 桌面 iframe（跨站 iframe 下 Cookie 可能不发送）；`/ui/*` 静态资源、`*.m3u`、`PL.xml(.gz)`、`/epg/*`、台标图片等不拦截；清除密码请编辑 `.env` 中的 `WEB_PASSWORD=` 后重启应用
 - 敏感项只显示“已设置 / 未设置”，提交后不回显；留空表示保持原值
 - 未设置 `ADMIN_TOKEN` 时，首次保存必须在“管理令牌”一项填写（否则拒绝写入）；保存后页面自动把它作为当前会话令牌
 - 如果已有 `ADMIN_TOKEN`，先在“任务状态”里填写当前令牌再保存
@@ -248,7 +248,7 @@ cors-allow-origin = *
 
 ## API（`server.py`，同源 `/api/`）
 
-写操作需要请求头 `X-Admin-Token: <ADMIN_TOKEN>` 或 `Authorization: Bearer <ADMIN_TOKEN>`。设置 `WEB_PASSWORD` 后，除 `/api/login`、`/api/logout` 外所有 `/api/*` 还需要已登录的界面会话 Cookie。
+写操作需要请求头 `X-Admin-Token: <ADMIN_TOKEN>` 或 `Authorization: Bearer <ADMIN_TOKEN>`。设置 `WEB_PASSWORD` 后，除 `/api/login`、`/api/logout` 外所有 `/api/*` 还需要界面登录：Cookie `heiptv_ui_session`、请求头 `X-UI-Token: <token>` 或页面入口参数 `?ui_token=<token>` 任一有效即可（`/api/login` 响应里的 `token`）。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
@@ -280,7 +280,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.7, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.8, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -295,19 +295,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.7`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.8`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.7）
-git add fpk/manifest && git commit -m "chore: release 2.0.7" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.8）
+git add fpk/manifest && git commit -m "chore: release 2.0.8" && git push
 # 2. 打同名标签并推送
-git tag v2.0.7
-git push origin v2.0.7
+git tag v2.0.8
+git push origin v2.0.8
 ```
 
-如果标签打错提交：`git tag -f v2.0.7 && git push -f origin v2.0.7`。
+如果标签打错提交：`git tag -f v2.0.8 && git push -f origin v2.0.8`。
 
 ## 目录结构
 

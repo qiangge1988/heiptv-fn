@@ -163,8 +163,18 @@ class ServerApiTest(unittest.TestCase):
                 '/api/login', method='POST', body={'password': 'secret-pass-123', 'next': '/#settings'})
             self.assertEqual(code, 200)
             self.assertEqual(json.loads(body)['next'], '/#settings')
+            token = json.loads(body).get('token', '')
+            self.assertTrue(token)
             set_cookie = headers.get('Set-Cookie', '')
             self.assertIn('heiptv_ui_session=', set_cookie)
+            # iframe / 无 Cookie 场景：X-UI-Token 请求头与 ?ui_token= 参数都可用
+            code, data = self.get_json('/api/status', headers={'X-UI-Token': token})
+            self.assertEqual(code, 200)
+            code, _headers, page = self.request('/?ui_token=' + token)
+            self.assertEqual(code, 200)
+            self.assertIn('HEIPTV', page.decode('utf-8'))
+            code, _headers, _body = self.request('/ui/app.js')
+            self.assertEqual(code, 200)
             cookie = set_cookie.split(';', 1)[0]
             code, data = self.get_json('/api/status', headers={'Cookie': cookie})
             self.assertEqual(code, 200)

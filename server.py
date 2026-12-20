@@ -69,9 +69,11 @@ def ui_auth_required(path):
         return False
     if path in ('/login', '/api/login', '/api/logout'):
         return False
-    if path in ('/', '/index.html', '/ui', '/ui/'):
+    if path in ('/ui', '/ui/') or path.startswith('/ui/'):
+        return False  # 前端静态资源公开，鉴权由 /api/* 与界面入口控制（兼容 fnOS 桌面 iframe）
+    if path in ('/', '/index.html'):
         return True
-    if path.startswith('/ui/') or path.startswith('/api/'):
+    if path.startswith('/api/'):
         return True
     if path.endswith('.html'):
         return True
@@ -132,10 +134,30 @@ code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 <script>
 (() => {
   const next = __NEXT__;
+  const TOKEN_KEY = 'heiptv.uiToken';
   const form = document.getElementById('loginForm');
   const pw = document.getElementById('loginPassword');
   const msg = document.getElementById('loginMsg');
   const btn = document.getElementById('loginBtn');
+  function go(token) {
+    const dest = new URL(next || '/', window.location.origin);
+    if (token) dest.searchParams.set('ui_token', token);
+    window.location.replace(dest.pathname + dest.search + dest.hash);
+  }
+  function storedToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+  (async () => {
+    const token = storedToken();
+    if (!token) return;
+    try {
+      const res = await fetch('/api/status', { headers: { 'X-UI-Token': token } });
+      if (res.ok) { go(token); return; }
+      if (res.status === 401) {
+        try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+      }
+    } catch (e) { /* ignore */ }
+  })();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     btn.disabled = true;
@@ -148,7 +170,9 @@ code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        window.location.href = data.next || next || '/';
+        const token = data.token || '';
+        if (token) { try { localStorage.setItem(TOKEN_KEY, token); } catch (err) { /* ignore */ } }
+        go(token);
         return;
       }
       msg.textContent = data.error || '密码错误';
@@ -1275,11 +1299,18 @@ class Handler(BaseHTTPRequestHandler):
     def _ui_authed(self):
         if not web_password():
             return True
+        expected = ui_session_token()
         cookie = self.headers.get('Cookie', '')
         match = re.search(r'(?:^|;\s*)%s=([^;]+)' % re.escape(UI_COOKIE_NAME), cookie)
-        if not match:
-            return False
-        return hmac.compare_digest(match.group(1), ui_session_token())
+        if match and hmac.compare_digest(match.group(1), expected):
+            return True
+        supplied = self.headers.get('X-UI-Token', '')
+        if not supplied:
+            parsed = urlparse(self.path)
+            supplied = (parse_qs(parsed.query).get('ui_token') or [''])[0]
+        if supplied and hmac.compare_digest(supplied, expected):
+            return True
+        return False
 
     def _redirect(self, location):
         self.send_response(302)
@@ -1308,9 +1339,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(401, {'ok': False, 'error': '密码错误'})
             return
         headers = {}
+        token = ui_session_token() if current else ''
         if current:
-            headers['Set-Cookie'] = self._ui_cookie_header(ui_session_token())
-        self._json(200, {'ok': True, 'next': nxt}, headers=headers)
+            headers['Set-Cookie'] = self._ui_cookie_header(token)
+        self._json(200, {'ok': True, 'next': nxt, 'token': token}, headers=headers)
 
     def _post_logout(self):
         try:
@@ -1370,7 +1402,9 @@ class Handler(BaseHTTPRequestHandler):
         headers = {}
         if clean.get('WEB_PASSWORD'):
             # 首次设置或修改界面密码后，当前浏览器保持登录状态
-            headers['Set-Cookie'] = self._ui_cookie_header(ui_session_token())
+            token = ui_session_token()
+            headers['Set-Cookie'] = self._ui_cookie_header(token)
+            payload['ui_token'] = token
         self._json(200, payload, headers=headers)
 
     # ---- 分发

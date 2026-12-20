@@ -1,6 +1,25 @@
 (() => {
   'use strict';
 
+  // 界面登录令牌：接口通过 X-UI-Token 发送（不依赖 Cookie，兼容 fnOS 桌面的 iframe）
+  const UI_TOKEN_KEY = 'heiptv.uiToken';
+  let uiToken = '';
+  try { uiToken = localStorage.getItem(UI_TOKEN_KEY) || ''; } catch (e) { /* ignore */ }
+  (function takeUiTokenFromUrl() {
+    try {
+      const url = new URL(location.href);
+      const token = url.searchParams.get('ui_token') || '';
+      if (!token) return;
+      uiToken = token;
+      let saved = false;
+      try { localStorage.setItem(UI_TOKEN_KEY, token); saved = true; } catch (e) { /* ignore */ }
+      if (saved) {
+        url.searchParams.delete('ui_token');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch (e) { /* ignore */ }
+  })();
+
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -70,6 +89,7 @@
   async function api(path, opts = {}) {
     const method = opts.method || 'GET';
     const headers = {};
+    if (uiToken) headers['X-UI-Token'] = uiToken;
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts.token) {
       if (!state.token) {
@@ -88,6 +108,8 @@
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     if (res.status === 401 && data && data.login_required) {
+      try { localStorage.removeItem(UI_TOKEN_KEY); } catch (e) { /* ignore */ }
+      uiToken = '';
       const here = `${location.pathname}${location.search}${location.hash}`;
       location.href = `/login?next=${encodeURIComponent(here)}`;
       const err = new Error('需要登录');
@@ -846,6 +868,10 @@
       const opts = { method: 'POST', body: { config: values } };
       if (state.token) opts.token = true;
       const res = await api('/api/config', opts);
+      if (res.ui_token) {
+        uiToken = res.ui_token;
+        try { localStorage.setItem(UI_TOKEN_KEY, res.ui_token); } catch (e) { /* ignore */ }
+      }
       if (submittedAdmin) {
         state.token = submittedAdmin;
         writeSS('heiptv.token', state.token);
@@ -1378,6 +1404,8 @@
     $('.brand').addEventListener('click', () => { location.hash = '#watch'; });
     $('#logoutBtn').addEventListener('click', async () => {
       try { await api('/api/logout', { method: 'POST', body: {} }); } catch (e) { /* ignore */ }
+      try { localStorage.removeItem(UI_TOKEN_KEY); } catch (e) { /* ignore */ }
+      uiToken = '';
       location.href = '/login';
     });
 
