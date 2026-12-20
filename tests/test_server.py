@@ -107,6 +107,8 @@ class ServerApiTest(unittest.TestCase):
         self.assertIn('text/html', headers.get('Content-Type'))
         self.assertIn('HEIPTV', body.decode('utf-8'))
         self.assertIn('/ui/app.js', body.decode('utf-8'))
+        self.assertIn('id="page-logos"', body.decode('utf-8'))
+        self.assertIn('id="page-about"', body.decode('utf-8'))
         self.assertIn('/ui/mpegts.js', body.decode('utf-8'))
         code, _headers, body = self.request('/ui/app.js')
         self.assertEqual(code, 200)

@@ -156,6 +156,9 @@
     layoutSearch: '',
     assignChannel: null,
     previewCopyText: '',
+    logoData: null,
+    logoGroup: '',
+    logoQuery: '',
   };
   if (!['default', 'smart', 'mine'].includes(state.scheme)) state.scheme = 'smart';
   if (!['by_scheme', 'by_player'].includes(state.subView)) state.subView = 'by_scheme';
@@ -202,13 +205,14 @@
 
   function route() {
     const raw = location.hash.slice(1);
-    const page = ['watch', 'subscriptions', 'settings', 'about'].includes(raw) ? raw : 'watch';
+    const page = ['watch', 'subscriptions', 'settings', 'logos', 'about'].includes(raw) ? raw : 'watch';
     state.page = page;
     $$('.page').forEach((sec) => { sec.hidden = sec.id !== `page-${page}`; });
     $$('.nav-link').forEach((a) => a.classList.toggle('on', a.dataset.page === page));
     if (page === 'watch') loadWatch();
     if (page === 'subscriptions') loadSubscriptions();
     if (page === 'settings') loadSettings();
+    if (page === 'logos') loadLogos();
     if (page === 'about') loadAbout();
   }
 
@@ -613,6 +617,61 @@
     } catch (e) {
       toast(e.message);
     }
+  }
+
+  // ---------------------------------------------------------------- 频道 Logo 页
+
+  async function loadLogos() {
+    const grid = $('#logoGrid');
+    if (!state.logoData) grid.innerHTML = '<div class="empty">加载 Logo 中…</div>';
+    try {
+      const data = await api('/api/channels?scheme=default');
+      const channels = [];
+      const groups = [];
+      (data.groups || []).forEach((g) => {
+        const list = g.channels || [];
+        groups.push({ id: g.id, title: g.title, count: list.length });
+        list.forEach((c) => channels.push({ ...c, group: g.title }));
+      });
+      state.logoData = { channels, groups };
+      renderLogos();
+    } catch (e) {
+      grid.innerHTML = `<div class="empty">${esc(e.message)}<br><button type="button" class="btn small" data-retry-logos>重试</button></div>`;
+    }
+  }
+
+  function renderLogos() {
+    const data = state.logoData;
+    if (!data) return;
+    const chips = [`<button type="button" class="chip${state.logoGroup ? '' : ' on'}" data-logo-group="">全部 ${data.channels.length}</button>`]
+      .concat(data.groups.map((g) => `<button type="button" class="chip${state.logoGroup === g.title ? ' on' : ''}" data-logo-group="${esc(g.title)}">${esc(g.title)} ${g.count}</button>`));
+    $('#logoGroupChips').innerHTML = chips.join('');
+    const query = state.logoQuery.trim().toLowerCase();
+    const rows = data.channels.filter((ch) => {
+      if (state.logoGroup && ch.group !== state.logoGroup) return false;
+      if (!query) return true;
+      return `${ch.name} ${ch.num} ${ch.id} ${ch.group}`.toLowerCase().includes(query);
+    });
+    $('#logoMeta').textContent = `显示 ${rows.length} / 共 ${data.channels.length} 个频道图标`;
+    if (!rows.length) {
+      $('#logoGrid').innerHTML = '<div class="empty">没有匹配的频道 Logo</div>';
+      return;
+    }
+    $('#logoGrid').innerHTML = rows.map((ch) => {
+      const title = `${pad3(ch.num)} ${ch.name}`;
+      if (!ch.has_logo) {
+        return `<div class="logo-card missing">
+          <span class="logo-box"><span class="logo-placeholder">暂无 Logo</span></span>
+          <span class="logo-name">${esc(title)}</span>
+          <span class="logo-meta">${esc(ch.group)}</span>
+        </div>`;
+      }
+      return `<a class="logo-card" href="${esc(ch.logo)}" target="_blank" rel="noopener" title="查看 ${esc(ch.name)} 原图">
+        <span class="logo-box"><img src="${esc(ch.logo)}" alt="${esc(ch.name)}" loading="lazy" decoding="async" onerror="var c=this.closest('.logo-card'); if(c){c.classList.add('missing'); c.removeAttribute('href');} this.hidden=true; var p=this.parentNode.querySelector('.logo-placeholder'); if(p) p.hidden=false;"><span class="logo-placeholder" hidden>暂无 Logo</span></span>
+        <span class="logo-name">${esc(title)}</span>
+        <span class="logo-meta">${esc(ch.group)}</span>
+      </a>`;
+    }).join('');
   }
 
   // ---------------------------------------------------------------- 设置页
@@ -1438,6 +1497,18 @@
       state.filter = btn.dataset.filter;
       renderWatch();
     });
+    // Logo 页
+    $('#logoSearch').addEventListener('input', (e) => { state.logoQuery = e.target.value; renderLogos(); });
+    $('#logoGroupChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-logo-group]');
+      if (!btn) return;
+      state.logoGroup = btn.dataset.logoGroup;
+      renderLogos();
+    });
+    $('#logoGrid').addEventListener('click', (e) => {
+      if (e.target.closest('[data-retry-logos]')) loadLogos();
+    });
+
     $('#searchInput').addEventListener('input', (e) => {
       state.query = e.target.value;
       renderWatch();

@@ -16,7 +16,7 @@
   - 智能：按内容分类，4K 置顶（央视 / 卫视 / 河北 / 地方 / 影视 / 少儿 / 体育 / 生活纪录 / 音乐戏曲 / 购物 / 其他）
   - 自定义：`layout.json`，支持规则、手动归组（可多组）、隐藏、组内与组排序、重新编号
 - **统一订阅产物**：智能 / 自定义清单、FongMi 配置、TVBox 配置、FongMi 按天 EPG、XMLTV，旧清单全部保留
-- **新版 Web 界面**：观看、订阅、设置（状态与日志、参数设置、自定义分组编辑器）、关于
+- **新版 Web 界面**：观看、订阅、Logo、设置（状态与日志、参数设置、自定义分组编辑器）、关于
 - **页面直接改参数**：在「设置 → 参数设置」修改 `LAN_SERVER`、`BOFANG_SERVER`、鉴权参数、`ADMIN_TOKEN`、自动更新时间等，保存写入配置目录的 `.env` 并立即生效
 - **抓包 txt 提取参数**：在「设置 → 参数设置」上传抓包 txt，点「解析」预览提取到的鉴权参数，确认后写入 `.env` 或放弃
 - **界面访问密码**：在「设置 → 参数设置」设置 `WEB_PASSWORD` 后，打开网页界面需要先输入密码（登录 Cookie 30 天有效，顶栏可「退出」）；M3U / EPG / 台标等给播放器用的静态文件不拦截
@@ -28,7 +28,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.9.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.1.0.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -173,9 +173,14 @@ cors-allow-origin = *
 - 三个分组方案都附带「XMLTV 节目单（三套方案共用）」卡片；按播放器视角里酷9 / APTV / DIYP / 通用与「节目单与数据」也单独列出 `PL.xml.gz` / `PL.xml`
 - 支持复制地址、预览文本、下载原文件；FongMi / TVBox / 酷9 / rtp2httpd 都给出对应地址
 
+### 频道 Logo（`/#logos`）
+
+- 顶部导航的一级页面，位于「设置」和「关于」之间
+- 按默认分组展示频道台标，支持按频道名 / 台号 / 分组搜索及分组筛选；点击图标查看原图，缺图显示“暂无 Logo”
+
 ### 设置（`/#settings`）
 
-- 设置页按标签分为 **状态与日志** / **参数设置** / **自定义分组**；**关于** 为顶部一级页面（`/#about`）
+- 设置页按标签分为 **状态与日志** / **参数设置** / **自定义分组**；**Logo**、**关于** 为顶部一级页面（`/#logos`、`/#about`）
 - **状态与日志**
   - **任务状态**：频道数、节目数、最近更新、最近校验、磁盘剩余、调度状态；“立即刷新”
   - **管理令牌**：只保存在当前浏览器会话（`sessionStorage`）；刷新、日志、分组保存需要
@@ -187,7 +192,7 @@ cors-allow-origin = *
 ### 关于（`/#about`）
 
 - 顶部导航的一级页面：应用版本、服务地址、播放器地址、项目致谢与旧页面入口
-- 旧页面 `/sources.html`、`/playlists.html`、`/channels/`、`/logo/` 继续生成并保留
+- 旧页面 `/channels/`、`/logo/` 继续生成并保留；旧的 `/sources.html`、`/playlists.html` 已废弃，不再生成（访问会跳转到 `/#subscriptions`）
 
 ## 参数设置（页面直接改 `.env`）
 
@@ -283,7 +288,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.9, service_port=18123
+├── manifest             # appname=heiptv, version=2.1.0, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -298,19 +303,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.9`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.1.0`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.9）
-git add fpk/manifest && git commit -m "chore: release 2.0.9" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.1.0）
+git add fpk/manifest && git commit -m "chore: release 2.1.0" && git push
 # 2. 打同名标签并推送
-git tag v2.0.9
-git push origin v2.0.9
+git tag v2.1.0
+git push origin v2.1.0
 ```
 
-如果标签打错提交：`git tag -f v2.0.9 && git push -f origin v2.0.9`。
+如果标签打错提交：`git tag -f v2.1.0 && git push -f origin v2.1.0`。
 
 ## 目录结构
 
@@ -335,8 +340,8 @@ heiptv/
 
 ```text
 output/
-├── index.html（旧首页，服务拦截 / 时返回新前端；旧页面仍保留）
-├── sources.html / playlists.html / channels/ / logo/
+├── index.html（旧首页，服务拦截 / 时返回新前端）
+├── channels/ / logo/（旧预览页；sources.html / playlists.html 已废弃不再生成）
 ├── LanLive.m3u / LanReplay.m3u / Replay.m3u / Ku9.m3u / NetLive.m3u / NetReplay.m3u / iptv.m3u
 ├── Smart.m3u / SmartLive.m3u / SmartReplay.m3u
 ├── Mine.m3u / MineLive.m3u / MineReplay.m3u

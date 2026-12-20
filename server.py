@@ -4,7 +4,7 @@
 
 一个进程同时负责：
   - 新前端静态资源（/、/ui/*）
-  - 旧页面与订阅产物等静态文件（/channels/、/logo/、/sources.html、*.m3u ...）
+  - 旧页面与订阅产物等静态文件（/channels/、/logo/、*.m3u ...）
   - JSON API（/api/status、/api/channels、/api/programs、/api/catchup、/api/layout、/api/subscriptions 等）
   - FongMi 按天节目单（/epg/<频道ID>/<YYYY-MM-DD>.json）
   - 进程内定时任务（每天 01:00 / 13:00 抓取，01:01 / 13:01 下载 Logo）
@@ -1442,6 +1442,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(401, {'ok': False, 'login_required': True, 'error': '需要登录'}, head=head)
             else:
                 self._redirect('/login?next=' + quote(safe_next_path(self.path), safe='/'))
+            return
+
+        # 旧 sources.html / playlists.html 已废弃，统一跳到新前端的订阅页
+        if path in ('/sources.html', '/playlists.html'):
+            self._redirect('/#subscriptions')
             return
 
         if path.startswith('/api/'):

@@ -2218,12 +2218,17 @@ class IPTVService:
         self.generate_playlist(playlistdata)
         self.generate_playlistgz()
 
-        # 生成 Web 首页、播放列表管理页、Logo 预览、频道列表和 M3U 预览
+        # 生成 Web 首页、Logo 预览、频道列表（旧 sources.html / playlists.html 已废弃，由新前端订阅页替代）
         self.generate_index(channeldata, playlistdata)
-        self.generate_sources_page(channeldata, playlistdata)
         self.generate_logo_index(channeldata)
         self.generate_channel_index(channeldata)
-        self.generate_playlist_preview()
+        for obsolete in ('sources.html', 'playlists.html'):
+            try:
+                os.remove(os.path.join(self.config.web_path, obsolete))
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                logging.warning("清理旧页面失败 %s: %s", obsolete, e)
         self.generate_status(channeldata, playlistdata)
 
     # M3U文件生成方法
@@ -3150,10 +3155,8 @@ def main():
         logging.info(f"  - 外网直播: {os.path.join(config.web_path, config.NetLive_name)}")
         logging.info(f"  - 外网回看: {os.path.join(config.web_path, config.NetReplay_name)}")
         logging.info(f"  - 我的频道首页: {os.path.join(config.web_path, 'index.html')}")
-        logging.info(f"  - 播放列表管理页: {os.path.join(config.web_path, 'sources.html')}")
         logging.info(f"  - Logo 预览页: {os.path.join(config.web_path, 'logo', 'index.html')}")
         logging.info(f"  - 频道列表: {os.path.join(config.web_path, 'channels', 'index.html')}")
-        logging.info(f"  - M3U 预览页: {os.path.join(config.web_path, 'playlists.html')}")
         logging.info(f"  - 状态快照: {os.path.join(config.web_path, config.status_name)}")
 
     except Exception as e:

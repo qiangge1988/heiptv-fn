@@ -20,6 +20,7 @@
     <a class="nav-link" data-page="watch" href="#watch">观看</a>
     <a class="nav-link" data-page="subscriptions" href="#subscriptions">订阅</a>
     <a class="nav-link" data-page="settings" href="#settings">设置</a>
+    <a class="nav-link" data-page="logos" href="#logos">Logo</a>
     <a class="nav-link" data-page="about" href="#about">关于</a>
   </nav>
   <div class="top-status" id="topStatus" aria-live="polite">
@@ -213,6 +214,24 @@
 
   </section>
 
+  <!-- 频道 Logo -->
+  <section class="page" id="page-logos" aria-label="频道 Logo" hidden>
+    <div class="section-head">
+      <div>
+        <h1>频道 Logo</h1>
+        <p class="muted">按名称、台号或分组查找频道图标，点击图标查看原图。</p>
+      </div>
+      <div class="toolbar-meta" id="logoMeta"></div>
+    </div>
+    <div class="card logos-toolbar">
+      <div class="searchbox">
+        <input id="logoSearch" type="search" placeholder="搜索频道名 / 台号 / 分组" aria-label="搜索频道 Logo">
+      </div>
+      <div class="logo-chips" id="logoGroupChips" role="group" aria-label="按分组筛选"></div>
+    </div>
+    <div class="logo-grid" id="logoGrid"><div class="empty">加载 Logo 中…</div></div>
+  </section>
+
   <!-- 关于 -->
   <section class="page" id="page-about" aria-label="关于" hidden>
     <div class="section-head">
@@ -246,7 +265,7 @@
         </div>
         <div class="about-item">
           <h3>使用说明</h3>
-          <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/sources.html" target="_blank" rel="noopener">/sources.html</a>、<a href="/playlists.html" target="_blank" rel="noopener">/playlists.html</a> 仍可访问。</p>
+          <p>仅在河北联通 IPTV 环境下验证。请遵守运营商条款，仅在受信任的局域网使用；旧页面 <a href="/channels/" target="_blank" rel="noopener">/channels/</a>、<a href="/logo/" target="_blank" rel="noopener">/logo/</a> 仍可访问。</p>
         </div>
       </div>
       <p class="hint">版本号读取自应用包 <code>manifest</code>；rtp2httpd 项目：<a href="https://github.com/stackia/rtp2httpd" target="_blank" rel="noopener">stackia/rtp2httpd</a>；网页内回看播放器使用 <a href="https://github.com/xqq/mpegts.js" target="_blank" rel="noopener">mpegts.js</a>（Apache-2.0）。</p>
