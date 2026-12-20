@@ -37,6 +37,7 @@ import heiptv_env
 load_dotenv(heiptv_env.env_file())
 
 import grouping  # noqa: E402
+import extract_auth  # noqa: E402
 import subscriptions  # noqa: E402
 
 TZ8 = timezone(timedelta(hours=8))
@@ -107,6 +108,9 @@ SECRET_CONFIG_KEYS = {field['key'] for field in CONFIG_FIELDS if field.get('secr
 PORT_CONFIG_RANGES = {'LIVE_PORT': (1, 65535), 'REPLAY_PORT': (1, 65535)}
 DEFAULT_UPDATE_TIMES = '01:00,13:00'
 MAX_UPDATE_TIMES = 24
+CONFIG_FIELD_LABELS = {field['key']: field.get('label') or field['key'] for field in CONFIG_FIELDS}
+AUTH_TXT_MAX_BYTES = 4 * 1024 * 1024
+AUTH_TXT_BODY_MAX_BYTES = 8 * 1024 * 1024
 
 
 def normalize_update_times(value):
@@ -877,6 +881,32 @@ def _api_catchup(query):
     }
 
 
+def _api_auth_extract(doc):
+    """从上传的抓包 txt 内容中提取鉴权参数（只读解析，不写入 .env）。"""
+    if not isinstance(doc, dict):
+        return 400, {'ok': False, 'error': '请求格式错误'}
+    content = doc.get('content')
+    if not isinstance(content, str) or not content.strip():
+        return 400, {'ok': False, 'error': '文件内容为空'}
+    if len(content.encode('utf-8', errors='ignore')) > AUTH_TXT_MAX_BYTES:
+        return 400, {'ok': False, 'error': '文件过大（最大 4 MB）'}
+    params = extract_auth.extract_auth_params_text(content)
+    ordered = {
+        key: params[key] for key in EDITABLE_CONFIG_KEYS
+        if key in params and str(params[key]).strip()
+    }
+    if not ordered:
+        return 400, {
+            'ok': False,
+            'error': '未在文件中找到可用的鉴权参数（IPTV_SERVER / USER_ID / AUTHENTICATOR 等）',
+        }
+    items = [
+        {'key': key, 'label': CONFIG_FIELD_LABELS.get(key, key), 'value': value}
+        for key, value in ordered.items()
+    ]
+    return 200, {'ok': True, 'params': ordered, 'items': items, 'count': len(ordered)}
+
+
 def _api_layout_get():
     snapshot = get_snapshot()
     layout, err, seeded = current_layout(snapshot)
@@ -1117,12 +1147,13 @@ class Handler(BaseHTTPRequestHandler):
             return True, ''
         return False, '管理令牌错误'
 
-    def _read_json_body(self):
+    def _read_json_body(self, max_bytes=None):
         try:
             length = int(self.headers.get('Content-Length', '0') or '0')
         except (TypeError, ValueError):
             return None, 'Content-Length 无效'
-        if length < 0 or length > grouping.MINE_LAYOUT_BYTES + 4096:
+        limit = (grouping.MINE_LAYOUT_BYTES + 4096) if max_bytes is None else max_bytes
+        if length < 0 or length > limit:
             return None, '请求体过大'
         raw = self.rfile.read(length) if length else b''
         try:
@@ -1316,11 +1347,24 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = parse_qs(parsed.query, keep_blank_values=True)
-        if path not in ('/api/refresh', '/api/layout', '/api/config'):
+        if path not in ('/api/refresh', '/api/layout', '/api/config', '/api/auth-extract'):
             self._json(404, {'ok': False, 'error': '接口不存在'})
             return
         if path == '/api/config':
             self._post_config()
+            return
+        if path == '/api/auth-extract':
+            if admin_token():
+                ok, message = self._check_token()
+                if not ok:
+                    self._json(403, {'ok': False, 'error': message})
+                    return
+            doc, err = self._read_json_body(max_bytes=AUTH_TXT_BODY_MAX_BYTES)
+            if err:
+                self._json(400, {'ok': False, 'error': err})
+                return
+            code, payload = _api_auth_extract(doc)
+            self._json(code, payload)
             return
         ok, message = self._check_token()
         if not ok:

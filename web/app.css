@@ -300,6 +300,13 @@ input::placeholder { color: var(--muted); opacity: 0.75; }
 .about-item p { font-size: 0.82rem; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
 .about-item a { color: var(--accent); }
 .about-card p { line-height: 1.6; }
+.auth-upload-row { align-items: stretch; }
+.auth-upload-row input[type="file"] {
+  flex: 1 1 260px; min-width: 0; font: inherit; font-size: 0.82rem; color: var(--text);
+  padding: 6px 8px; background: var(--panel-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
+}
+.auth-extract-result { margin-top: 10px; }
+.auth-param-value { font-family: var(--mono); font-size: 0.76rem; font-weight: 500; word-break: break-all; }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .stat-tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 .stat-tile .label { font-size: 0.74rem; color: var(--muted); }

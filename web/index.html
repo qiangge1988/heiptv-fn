@@ -149,6 +149,24 @@
           </div>
         </form>
       </section>
+
+      <section class="card" id="authExtractCard" aria-label="从抓包 txt 提取参数">
+        <div class="card-head"><h2>从抓包 txt 提取参数</h2></div>
+        <p class="hint">上传 Wireshark「跟随 HTTP 流」保存的 txt（与 <code>extract_auth.py</code> 使用的抓包文本相同），点「解析」提取鉴权参数；确认后再选择写入 <code>.env</code> 或放弃。</p>
+        <div class="inline auth-upload-row">
+          <input type="file" id="authTxtFile" accept=".txt,text/plain" aria-label="选择抓包 txt 文件">
+          <button type="button" class="btn primary" id="authParseBtn">解析</button>
+        </div>
+        <p class="hint" id="authExtractMessage" role="status"></p>
+        <div id="authExtractResult" class="auth-extract-result" hidden>
+          <div id="authExtractList" class="config-summary"></div>
+          <div class="actions config-actions">
+            <button type="button" class="btn primary" id="authWriteBtn">写入 .env</button>
+            <button type="button" class="btn" id="authDiscardBtn">放弃</button>
+            <span class="hint" id="authWriteMessage" role="status"></span>
+          </div>
+        </div>
+      </section>
     </div>
 
     <div class="settings-panel" data-settings-panel="layout" hidden>

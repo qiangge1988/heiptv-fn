@@ -198,6 +198,45 @@ class ServerApiTest(unittest.TestCase):
         code, _data = self.get_json('/api/catchup?id=999&start=%d&end=%d' % (start, end))
         self.assertEqual(code, 404)
 
+    def test_auth_extract_api(self):
+        authenticator = 'A' * 120
+        user_token = 'C' * 32
+        temp_key = 'E' * 32
+        stb_id = 'B' * 32
+        user_token_service = 'D' * 32
+        sample = (
+            'GET /EPG/jsp/index.jsp HTTP/1.1\r\nHost: 10.9.8.7:8080\r\n\r\n'
+            'UserID=123456&Authenticator=' + authenticator + '&userToken=' + user_token +
+            '&tempKey=' + temp_key + '&STBID=' + stb_id +
+            '&mac=AA%3ABB%3ACC%3ADD%3AEE%3AFF&areaId=123&STBVersion=V1.0.0\r\n'
+            "UserToken='" + user_token_service + "'&stbid='123456'\r\n"
+        )
+        code, _data = self.post_json('/api/auth-extract', {'content': sample})
+        self.assertEqual(code, 403)
+        code, data = self.post_json('/api/auth-extract', {'content': sample},
+                                    headers={'X-Admin-Token': KEY})
+        self.assertEqual(code, 200)
+        params = data['params']
+        self.assertEqual(params['IPTV_SERVER'], 'http://10.9.8.7:8080')
+        self.assertEqual(params['USER_ID'], '123456')
+        self.assertEqual(params['AUTHENTICATOR'], authenticator)
+        self.assertEqual(params['USER_TOKEN'], user_token)
+        self.assertEqual(params['TEMP_KEY'], temp_key)
+        self.assertEqual(params['STB_ID'], stb_id)
+        self.assertEqual(params['MAC'], 'AA:BB:CC:DD:EE:FF')
+        self.assertEqual(params['AREA_ID'], '123')
+        self.assertEqual(params['STB_VERSION'], 'V1.0.0')
+        self.assertEqual(params['USER_TOKEN_SERVICE'], user_token_service)
+        self.assertEqual(params['STB_ID_SHORT'], '123456')
+        self.assertEqual(data['count'], len(params))
+        self.assertTrue(all(item['key'] in params for item in data['items']))
+        code, _data = self.post_json('/api/auth-extract', {'content': '   '},
+                                     headers={'X-Admin-Token': KEY})
+        self.assertEqual(code, 400)
+        code, _data = self.post_json('/api/auth-extract', {'content': 'nothing useful here'},
+                                     headers={'X-Admin-Token': KEY})
+        self.assertEqual(code, 400)
+
     def test_epg_day_endpoint(self):
         code, _headers, body = self.request('/epg/1/2026-12-20.json')
         self.assertEqual(code, 200)

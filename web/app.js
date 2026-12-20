@@ -136,6 +136,8 @@
   // 网页内回看播放器（mpegts.js + MSE，播放 rtp2httpd 的 HTTP-TS 回看流）
   let tsPlayer = null;
   let tsPlaySeq = 0;
+  // 抓包 txt 解析结果（等待用户决定写入 .env 或放弃）
+  let authExtractParams = null;
 
   const SCHEME_INFO = {
     default: { label: '默认', hint: '沿用现有台号 / 名称规则分组，旧清单与旧地址保持不变。' },
@@ -860,6 +862,97 @@
     }
   }
 
+  // ---------------------------------------------------------------- 抓包 txt 提取参数
+
+  function resetAuthExtract(message = '') {
+    authExtractParams = null;
+    $('#authExtractResult').hidden = true;
+    $('#authExtractList').innerHTML = '';
+    $('#authWriteMessage').textContent = '';
+    $('#authExtractMessage').textContent = message;
+    const input = $('#authTxtFile');
+    if (input) input.value = '';
+  }
+
+  function renderAuthExtract(data) {
+    authExtractParams = data.params || {};
+    const items = data.items || [];
+    const rows = items.map((item) =>
+      `<div class="summary-item"><dt>${esc(item.label || item.key)}</dt><dd class="auth-param-value">${esc(item.value)}</dd></div>`
+    ).join('');
+    $('#authExtractList').innerHTML = `<div class="summary-group"><h3>提取到的参数（${items.length} 项）</h3><dl class="summary-grid">${rows}</dl></div>`;
+    $('#authWriteMessage').textContent = '';
+    $('#authExtractResult').hidden = false;
+  }
+
+  async function parseAuthTxt() {
+    const input = $('#authTxtFile');
+    const file = input && input.files && input.files[0];
+    const msg = $('#authExtractMessage');
+    if (!file) {
+      msg.textContent = '请先选择抓包 txt 文件';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      msg.textContent = '文件过大（最大 4 MB）';
+      return;
+    }
+    const btn = $('#authParseBtn');
+    btn.disabled = true;
+    msg.textContent = '正在解析…';
+    try {
+      const text = await file.text();
+      const opts = { method: 'POST', body: { content: text } };
+      if (state.token) opts.token = true;
+      const data = await api('/api/auth-extract', opts);
+      renderAuthExtract(data);
+      msg.textContent = `已解析出 ${data.count || (data.items || []).length} 项参数，请确认后选择写入 .env 或放弃。`;
+      toast('解析完成');
+    } catch (e) {
+      authExtractParams = null;
+      $('#authExtractResult').hidden = true;
+      msg.textContent = e.message || '解析失败';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function writeAuthExtract() {
+    if (!authExtractParams) {
+      $('#authExtractMessage').textContent = '请先解析 txt 文件';
+      return;
+    }
+    const btn = $('#authWriteBtn');
+    const msg = $('#authWriteMessage');
+    const count = Object.keys(authExtractParams).length;
+    btn.disabled = true;
+    msg.textContent = '写入中…';
+    msg.style.color = '';
+    try {
+      const opts = { method: 'POST', body: { config: authExtractParams } };
+      if (state.token) opts.token = true;
+      const res = await api('/api/config', opts);
+      state.watch = { scheme: null, data: null };
+      state.channelMap = new Map();
+      state.subData = null;
+      renderConfigForm(res);
+      setConfigEditing(false);
+      $('#configNotice').textContent = `已从 txt 写入 ${count} 项参数并立即生效。`;
+      resetAuthExtract('已写入 .env。');
+      toast('鉴权参数已写入 .env');
+      loadStatus();
+    } catch (e) {
+      let message = e.message || '写入失败';
+      if (e.status === 403 && !state.token && !message.includes('首次保存')) {
+        message = '需要管理令牌：请先在“状态与日志”里填写管理令牌后再写入。';
+      }
+      msg.textContent = message;
+      msg.style.color = 'var(--danger)';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // ---------------------------------------------------------------- 自定义分组编辑器
 
   function normalizeLayout(draft) {
@@ -1416,6 +1509,20 @@
     });
     $('#editConfigBtn').addEventListener('click', () => setConfigEditing(true));
     $('#cancelConfigBtn').addEventListener('click', () => { setConfigEditing(false); loadConfig(); });
+    $('#authParseBtn').addEventListener('click', parseAuthTxt);
+    $('#authWriteBtn').addEventListener('click', writeAuthExtract);
+    $('#authDiscardBtn').addEventListener('click', () => {
+      resetAuthExtract('已放弃，未写入 .env。');
+      toast('已放弃');
+    });
+    $('#authTxtFile').addEventListener('change', () => {
+      const input = $('#authTxtFile');
+      authExtractParams = null;
+      $('#authExtractResult').hidden = true;
+      $('#authExtractList').innerHTML = '';
+      const file = input.files && input.files[0];
+      $('#authExtractMessage').textContent = file ? `已选择：${file.name}（点击“解析”提取参数）` : '';
+    });
     $('#configForm').addEventListener('submit', saveConfig);
     $('#refreshBtn').addEventListener('click', startRefresh);
     $('#loadLogsBtn').addEventListener('click', loadLogs);

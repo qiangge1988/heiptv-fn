@@ -18,6 +18,7 @@
 - **统一订阅产物**：智能 / 自定义清单、FongMi 配置、TVBox 配置、FongMi 按天 EPG、XMLTV，旧清单全部保留
 - **新版 Web 界面**：观看、订阅、设置（状态与日志、参数设置、自定义分组编辑器、关于）
 - **页面直接改参数**：在「设置 → 参数设置」修改 `LAN_SERVER`、`BOFANG_SERVER`、鉴权参数、`ADMIN_TOKEN`、自动更新时间等，保存写入配置目录的 `.env` 并立即生效
+- **抓包 txt 提取参数**：在「设置 → 参数设置」上传抓包 txt，点「解析」预览提取到的鉴权参数，确认后写入 `.env` 或放弃
 - **定时更新**：按 `UPDATE_TIMES` 自动抓取频道 / 节目单（默认每天 01:00、13:00），Logo 在每次更新后 1 分钟下载
 - **可靠发布**：快照与渲染分离；暂存 → 校验 → 备份 → 原子替换；节目单异常减少时中止并保留旧文件
 - **GitHub Actions**：推送 / PR 自动测试并构建 FPK；推送 `v*` 标签自动创建 Release
@@ -26,7 +27,7 @@
 
 ### 1. 获取 FPK
 
-下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.5.fpk`），或者本地构建：
+下载最新 Release 里的 `.fpk`（例如 `heiptv-2.0.6.fpk`），或者本地构建：
 
 ```bash
 bash tools/build_fpk.sh
@@ -57,7 +58,7 @@ bash tools/build_fpk.sh
 | `LIVE_PORT` / `REPLAY_PORT` | rtp2httpd 直播端口（默认 5140）/ 回看端口（默认 554） |
 | `FCC_ENABLED` | 是否附加 FCC 快速换台参数（开启 / 停用） |
 | `RTSP_SERVER_IP` | 抓包得到的 RTSP 服务器 IP（替换 RTSP 地址里的服务器） |
-| `IPTV_SERVER` 及 `USER_ID`、`AUTHENTICATOR`、`USER_TOKEN`、`STB_ID`、`MAC`、`STB_VERSION`、`AREA_ID`、`USER_TOKEN_SERVICE`、`TEMP_KEY`、`STB_ID_SHORT` | Wireshark 抓包得到的河北联通鉴权参数 |
+| `IPTV_SERVER` 及 `USER_ID`、`AUTHENTICATOR`、`USER_TOKEN`、`STB_ID`、`MAC`、`STB_VERSION`、`AREA_ID`、`USER_TOKEN_SERVICE`、`TEMP_KEY`、`STB_ID_SHORT` | Wireshark 抓包得到的河北联通鉴权参数（见[抓包获取鉴权参数](#抓包获取鉴权参数wireshark)） |
 | `ADMIN_TOKEN` | 管理令牌；**首次保存必须填写**，保存后自动作为当前页面会话令牌 |
 | `UPDATE_TIMES` | 自动更新时间，多个用英文逗号分隔，默认 `01:00,13:00`；Logo 在每个时间后 1 分钟执行 |
 
@@ -68,6 +69,30 @@ bash tools/build_fpk.sh
 - 鉴权参数和 `ADMIN_TOKEN` 属于敏感项，页面只显示“已设置 / 未设置”，输入框留空表示保持原值；增加 / 修改过的值不会回显
 - 如果不方便在页面填写，也可以 SSH 编辑应用配置目录（fnOS 注入的 `TRIM_PKGETC`）下的 `.env`，修改后重启应用；安装时会自动在该目录生成 `.env` 模板
 - `WEB_PORT` 不在页面参数表单中：端口修改请在 fnOS 的应用设置里改服务端口（或改 `.env` 后重启；桌面入口端口以安装时向导为准）
+
+### 抓包获取鉴权参数（Wireshark）
+
+河北联通的鉴权参数需要先用 Wireshark 从 IPTV 机顶盒抓包，再提取到 `.env`：
+
+1. **安装 Wireshark**：从 [官网](https://www.wireshark.org/) 下载安装，具体使用方法请自行搜索学习
+2. **开始抓包**：打开 Wireshark，选择正确的网卡（接通 IPTV 机顶盒的网口）开始捕获
+3. **过滤 HTTP 流**：在显示过滤器中输入 `http`
+4. **定位鉴权数据**：在分组详情中搜索 `igmp`，找到包含 IGMP 关键字的 HTTP 记录，右键选择 **追踪 HTTP 流**
+5. **导出数据**：将追踪到的 HTTP 流另存为 `.txt` 文件（如 `capture.txt`）
+6. **提取参数**（任选其一）：
+   - **网页（推荐）**：打开「设置 → 参数设置 → 从抓包 txt 提取参数」，选择刚才的 `.txt`，点「解析」，确认页面列出的参数后点「写入 .env」；不想写入就点「放弃」
+   - **命令行**：`python3 extract_auth.py capture.txt`，会在同目录生成 `capture.env`（包含提取到的鉴权参数与默认占位，可自行整理到 `.env`）
+7. **修改其余配置**：回到「设置 → 参数设置」填写 `LAN_SERVER`、`BOFANG_SERVER` 等实际地址，或 SSH 编辑配置目录下的 `.env`
+
+> 抓包截图仅供参考，请以实际抓包环境为准。
+
+**过滤 HTTP 流：**
+
+![Wireshark 过滤 HTTP](docs/wireshark-filter.png)
+
+**追踪 HTTP 流：**
+
+![追踪 HTTP 流](docs/wireshark-follow.png)
 
 ### 4. 播放器 / rtp2httpd 配置
 
@@ -153,7 +178,7 @@ cors-allow-origin = *
   - **任务状态**：频道数、节目数、最近更新、最近校验、磁盘剩余、调度状态；“立即刷新”
   - **管理令牌**：只保存在当前浏览器会话（`sessionStorage`）；刷新、日志、分组保存需要
   - **最近日志**：读取四个日志尾部并脱敏
-- **参数设置**：默认显示只读摘要（敏感项只显示已设置 / 未设置），点「修改」才展开表单，可直接修改 `.env` 并热生效（见下方）；「取消」放弃未保存的修改
+- **参数设置**：默认显示只读摘要（敏感项只显示已设置 / 未设置），点「修改」才展开表单，可直接修改 `.env` 并热生效（见下方）；「取消」放弃未保存的修改；下方「从抓包 txt 提取参数」可上传 txt → 解析 → 写入 `.env` 或放弃
 - **自定义分组**：自定义分组编辑器（见下一节）
 - **关于**：应用版本、服务地址、播放器地址、项目致谢与旧页面入口
 - 旧页面 `/sources.html`、`/playlists.html`、`/channels/`、`/logo/` 继续生成并保留
@@ -168,6 +193,7 @@ cors-allow-origin = *
 - 如果已有 `ADMIN_TOKEN`，先在“任务状态”里填写当前令牌再保存
 - 校验：端口 1–65535；`FCC_ENABLED` 归一为 `1` / `0`；`UPDATE_TIMES` 为逗号分隔的 `HH:MM`（如 `01:00,13:00`）；值不能含空白、引号、反斜杠或 `#`；`LAN_SERVER`、`BOFANG_SERVER` 不能为空
 - 不在页面表单中的系统项：`WEB_PORT`、`WEB_PATH`、`LOGO_PATH`、`HEIPTV_*`（需改 `.env` 或应用设置并重启）
+- 抓包 txt 提取：在「设置 → 参数设置 → 从抓包 txt 提取参数」选择 Wireshark「跟随 HTTP 流」保存的 txt（与命令行 `python3 extract_auth.py <抓包文件>` 使用同一套解析规则），点「解析」后预览 `IPTV_SERVER`、`USER_ID`、`AUTHENTICATOR` 等参数，再选择「写入 .env」或「放弃」；文件最大 4 MB，解析读取上限 8 MB
 
 ### 定时时间
 
@@ -230,6 +256,7 @@ cors-allow-origin = *
 | GET | `/api/channels?scheme=default\|smart\|mine` | 无 | 频道列表、当前/下一节目、直播地址与能力标记 |
 | GET | `/api/programs?id=<频道ID>&date=YYYY-MM-DD` | 无 | 某频道某日节目单 |
 | GET | `/api/catchup?id=<频道ID>&start=<秒>&end=<秒>` | 无 | 拼接 rtp2httpd 回看直链（RTSP→HTTP + `playseek`，Asia/Shanghai 时间），用于「复制回看」 |
+| POST | `/api/auth-extract` | 需要（未设置 ADMIN_TOKEN 时允许） | 解析上传的抓包 txt 文本（JSON `{content}`），返回提取到的鉴权参数，不写入 `.env`；写入仍走 `POST /api/config` |
 | GET | `/api/layout` | 无 | 读取 `layout.json`、默认种子与预览 |
 | POST | `/api/layout` | 需要 | 校验并保存 `layout.json`，重渲染 `Mine*.m3u`；`?preview=1` 只预览不落盘 |
 | GET | `/api/subscriptions` | 无 | 按分组方案 / 按播放器整理的订阅地址清单 |
@@ -247,7 +274,7 @@ bash tools/build_fpk.sh
 
 ```text
 fpk/
-├── manifest             # appname=heiptv, version=2.0.5, service_port=18123
+├── manifest             # appname=heiptv, version=2.0.6, service_port=18123
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                 # main（start/stop/status）、install_*/upgrade_*/uninstall_*、config_init/config_callback
 ├── config/              # privilege（heiptv 应用用户）、resource
@@ -262,19 +289,19 @@ fpk/
 `.github/workflows/build-fpk.yml`：
 
 - 推送到 `heiptv-fn` / `main`、提交 PR、手动触发：运行 27 项单元测试 → 打包 FPK → 在 Actions **Artifacts** 上传 `heiptv-fpk`（`.fpk` + `SHA256SUMS.txt`）
-- 推送 `v*` 标签（如 `v2.0.5`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
+- 推送 `v*` 标签（如 `v2.0.6`）：校验标签与 `fpk/manifest` 的 `version` 一致后，自动创建 GitHub Release 并附上 FPK 与校验文件
 
 发布新版本：
 
 ```bash
-# 1. 修改 fpk/manifest 的 version（例如 2.0.5）
-git add fpk/manifest && git commit -m "chore: release 2.0.5" && git push
+# 1. 修改 fpk/manifest 的 version（例如 2.0.6）
+git add fpk/manifest && git commit -m "chore: release 2.0.6" && git push
 # 2. 打同名标签并推送
-git tag v2.0.5
-git push origin v2.0.5
+git tag v2.0.6
+git push origin v2.0.6
 ```
 
-如果标签打错提交：`git tag -f v2.0.5 && git push -f origin v2.0.5`。
+如果标签打错提交：`git tag -f v2.0.6 && git push -f origin v2.0.6`。
 
 ## 目录结构
 
@@ -286,7 +313,7 @@ heiptv/
 ├── subscriptions.py     # 统一订阅、按天 EPG、暂存校验发布与备份
 ├── heiptv_env.py        # 路径解析（output 直接作为 Web 根目录；FPK TRIM_*）
 ├── getlogo.py           # 频道 Logo 下载
-├── extract_auth.py      # 抓包参数提取
+├── extract_auth.py      # 抓包参数提取（命令行 + 网页上传 txt 共用解析规则）
 ├── web/                 # 新前端：index.html / app.css / app.js
 ├── fpk/                 # 飞牛 fnOS 应用包源文件
 ├── tools/build_fpk.sh   # FPK 打包脚本
@@ -321,7 +348,7 @@ output/
 python3 -m unittest discover -s tests -v
 ```
 
-覆盖：分组与 layout 校验、快照构建、订阅产物与发布备份、校验失败保留旧文件、HTTP API / 静态服务、回看直链 `/api/catchup`、参数设置热生效与首次令牌初始化、定时时间配置。构建 FPK 时还会额外做 Python / JavaScript 语法检查和必需文件预检。
+覆盖：分组与 layout 校验、快照构建、订阅产物与发布备份、校验失败保留旧文件、HTTP API / 静态服务、回看直链 `/api/catchup`、抓包 txt 提取 `/api/auth-extract`、参数设置热生效与首次令牌初始化、定时时间配置。构建 FPK 时还会额外做 Python / JavaScript 语法检查和必需文件预检。
 
 ## 常见问题
 

@@ -7,10 +7,8 @@
 import re
 import sys
 
-def extract_auth_params(filepath):
-    with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
-        content = f.read()
-
+def extract_auth_params_text(content):
+    """从抓包文本中提取鉴权参数（供命令行与网页上传共用）。"""
     params = {}
 
     # IPTV 服务器地址
@@ -34,7 +32,7 @@ def extract_auth_params(filepath):
         params['USER_TOKEN'] = user_token.group(1)
 
     # UserToken（频道列表接口）
-    user_token_service = re.search(r"UserToken[='\"]([A-Za-z0-9]{32})", content)
+    user_token_service = re.search(r"UserToken=['\"]?([A-Za-z0-9]{32})", content)
     if user_token_service:
         params['USER_TOKEN_SERVICE'] = user_token_service.group(1)
 
@@ -59,16 +57,21 @@ def extract_auth_params(filepath):
         params['AREA_ID'] = area_id.group(1)
 
     # STBVersion
-    stb_version = re.search(r'STBVersion=([A-Za-z0-9\-]+)', content)
+    stb_version = re.search(r'STBVersion=([A-Za-z0-9._\-]+)', content)
     if stb_version:
         params['STB_VERSION'] = stb_version.group(1)
 
     # stbid（短格式）
-    stb_id_short = re.search(r"stbid[='](\d{6})", content)
+    stb_id_short = re.search(r"stbid=['\"]?(\d{6})", content)
     if stb_id_short:
         params['STB_ID_SHORT'] = stb_id_short.group(1)
 
     return params
+
+
+def extract_auth_params(filepath):
+    with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+        return extract_auth_params_text(f.read())
 
 def generate_env(params):
     """生成 .env 文件内容"""
